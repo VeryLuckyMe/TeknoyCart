@@ -148,6 +148,8 @@ class _SellerStorefrontViewState extends ConsumerState<SellerStorefrontView> {
   @override
   Widget build(BuildContext context) {
     final productsAsync = ref.watch(productsListProvider);
+    // A seller's listings can be on any feed page.
+    ref.watch(fullCatalogProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     
     final storeName = _fetchedStoreName ?? widget.sellerName;

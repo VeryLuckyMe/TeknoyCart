@@ -194,6 +194,8 @@ final isProductFavoritedProvider = Provider.family<bool, String>((ref, productId
 final wishlistedProductsProvider = Provider<AsyncValue<List<Product>>>((ref) {
   final favIds = ref.watch(wishlistProvider);
   final productsAsync = ref.watch(productsListProvider);
+  // Saved items may sit on feed pages that haven't been scrolled to yet.
+  if (favIds.isNotEmpty) ref.watch(fullCatalogProvider);
 
   return productsAsync.whenData((allProducts) {
     if (favIds.isEmpty) return const <Product>[];

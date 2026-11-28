@@ -760,6 +760,8 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final productsAsync = ref.watch(productsListProvider);
+    // The listings count must cover every page, not just the first.
+    ref.watch(fullCatalogProvider);
     final userListingsCount = productsAsync.valueOrNull
             ?.where((p) => p.sellerId == rawId)
             .length ??

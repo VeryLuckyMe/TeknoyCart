@@ -87,30 +87,65 @@ class _BrowseTabState extends ConsumerState<BrowseTab> {
     ),
   ];
 
+  /// Start fetching the next page when the user is this close to the end.
+  static const double _loadMoreThreshold = 600;
+
   @override
   void dispose() {
     _spotlightController.dispose();
     super.dispose();
   }
 
+  /// Infinite scroll (FR-09): fetch the next page near the bottom of the feed.
+  /// Also listens to [ScrollMetricsNotification] so a first page too short to
+  /// scroll still triggers the next one.
+  bool _onScroll(Notification notification) {
+    final ScrollMetrics metrics;
+    if (notification is ScrollNotification) {
+      metrics = notification.metrics;
+    } else if (notification is ScrollMetricsNotification) {
+      metrics = notification.metrics;
+    } else {
+      return false;
+    }
+    if (metrics.axis == Axis.vertical &&
+        metrics.extentAfter < _loadMoreThreshold &&
+        ref.read(productsHasMoreProvider)) {
+      ref.read(productsListNotifierProvider.notifier).loadMore().catchError((_) {});
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
     final productsAsync = ref.watch(productsListProvider);
     final filteredProducts = ref.watch(filteredProductsProvider);
+    final hasMorePages = ref.watch(productsHasMoreProvider);
     final categories = ref.watch(categoriesProvider);
     final selectedCategory = ref.watch(selectedCategoryProvider);
     final searchQuery = ref.watch(searchQueryProvider);
     final selectedCondition = ref.watch(selectedConditionProvider);
     final minPrice = ref.watch(minPriceProvider);
     final maxPrice = ref.watch(maxPriceProvider);
+    final sort = ref.watch(sortOptionProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final hasAdvancedFilters =
         selectedCondition != 'All' || minPrice != null || maxPrice != null;
+    final needsFullCatalog = searchQuery.trim().isNotEmpty ||
+        selectedCategory != 'All' ||
+        hasAdvancedFilters ||
+        sort == ProductSortOption.priceLowHigh ||
+        sort == ProductSortOption.priceHighLow;
+    // Search, filters and price sorting run on the client, so they need the
+    // whole catalog rather than only the pages scrolled so far.
+    if (needsFullCatalog) ref.watch(fullCatalogProvider);
 
     return RefreshIndicator(
       color: TeknoyTheme.citMaroon,
       onRefresh: () => ref.read(productsListNotifierProvider.notifier).refresh(),
-      child: CustomScrollView(
+      child: NotificationListener<Notification>(
+        onNotification: _onScroll,
+        child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           // 1. Search Input Deck with Filter Tune Button (Scrolls away with feed)
@@ -453,6 +488,12 @@ class _BrowseTabState extends ConsumerState<BrowseTab> {
           // 4. Products Grid / Empty / Loading / Error states
           ...productsAsync.when(
             data: (_) {
+              if (filteredProducts.isEmpty && hasMorePages) {
+                // Matches may still be on pages that haven't loaded yet.
+                return [
+                  const SliverToBoxAdapter(child: _FeedPageLoader()),
+                ];
+              }
               if (filteredProducts.isEmpty) {
                 return [
                   SliverToBoxAdapter(
@@ -546,7 +587,7 @@ class _BrowseTabState extends ConsumerState<BrowseTab> {
 
               return [
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 96.0),
+                  padding: EdgeInsets.fromLTRB(16.0, 12.0, 16.0, hasMorePages ? 0.0 : 96.0),
                   sliver: SliverGrid(
                     gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: 2,
@@ -571,6 +612,11 @@ class _BrowseTabState extends ConsumerState<BrowseTab> {
                     ),
                   ),
                 ),
+                if (hasMorePages)
+                  const SliverPadding(
+                    padding: EdgeInsets.only(bottom: 96.0),
+                    sliver: SliverToBoxAdapter(child: _FeedPageLoader()),
+                  ),
               ];
             },
             loading: () => [
@@ -652,6 +698,29 @@ class _BrowseTabState extends ConsumerState<BrowseTab> {
             ],
           ),
         ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Spinner shown at the end of the feed while the next page loads.
+class _FeedPageLoader extends StatelessWidget {
+  const _FeedPageLoader();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 24.0),
+      child: Center(
+        child: SizedBox(
+          width: 24,
+          height: 24,
+          child: CircularProgressIndicator(
+            strokeWidth: 2.5,
+            color: TeknoyTheme.citMaroon,
+          ),
+        ),
       ),
     );
   }

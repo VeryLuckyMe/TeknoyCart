@@ -62,6 +62,7 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final productsAsync = ref.watch(productsListProvider);
+    ref.watch(fullCatalogProvider);
     final storesAsync = ref.watch(matchingStoresProvider(_activeQuery));
     final selectedCondition = ref.watch(selectedConditionProvider);
     final minPrice = ref.watch(minPriceProvider);

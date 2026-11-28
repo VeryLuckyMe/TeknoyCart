@@ -464,31 +464,26 @@ final List<Product> _fallbackProducts = [
   ),
 ];
 
-/// Notifier that fetches products from Supabase with local fallback.
+/// Whether the feed has more server pages to fetch (FR-09 pagination).
+///
+/// Kept outside [ProductListNotifier] so screens can read it without forcing
+/// the notifier (and its Supabase client) to be created, e.g. in widget tests
+/// that only override [productsListProvider].
+final productsHasMoreProvider = StateProvider<bool>((ref) => false);
+
+/// Notifier that fetches products from Supabase in pages (FR-09) with a
+/// local fallback.
+///
+/// Page 1 ([pageSize] items) is fetched on start and on [refresh]. The feed
+/// calls [loadMore] as the user scrolls. Screens that need the complete
+/// catalog (search, storefronts, wishlist, profile, active filters) call
+/// [loadAll].
 class ProductListNotifier
     extends StateNotifier<AsyncValue<List<Product>>> {
-  final ProductCacheService _cacheService;
-  final SupabaseClient _supabase;
+  /// Number of products fetched per page (SDD §4.2.1).
+  static const int pageSize = 20;
 
-  ProductListNotifier(this._cacheService, this._supabase)
-      : super(const AsyncValue.loading()) {
-    _load();
-  }
-
-  Future<void> _load() async {
-    try {
-      // Check if cache is available first for instant UI
-      final cached = _cacheService.getLocalCache();
-      if (cached != null && cached.isNotEmpty) {
-        state = AsyncValue.data(cached);
-      }
-
-      // Fetch live products from Supabase with graceful fallback if unauthenticated RLS restricts users join
-      dynamic response;
-      try {
-        response = await _supabase
-            .from('products')
-            .select('''
+  static const String _selectWithSeller = '''
               product_id,
               name,
               description,
@@ -518,14 +513,9 @@ class ProductListNotifier
                   stock_qty
                 )
               )
-            ''')
-            .eq('status', 'ACTIVE')
-            .order('created_at', ascending: false);
-      } catch (joinErr) {
-        debugPrint('PRODUCTS_FETCH_JOIN_RESTRICTED: Falling back to direct products query without users join ($joinErr)');
-        response = await _supabase
-            .from('products')
-            .select('''
+            ''';
+
+  static const String _selectWithoutSeller = '''
               product_id,
               name,
               description,
@@ -547,14 +537,161 @@ class ProductListNotifier
                   stock_qty
                 )
               )
-            ''')
-            .eq('status', 'ACTIVE')
-            .order('created_at', ascending: false);
+            ''';
+
+  final ProductCacheService _cacheService;
+  final SupabaseClient _supabase;
+  final void Function(bool hasMore)? _onHasMoreChanged;
+
+  /// Raw server rows consumed so far; the next page starts here.
+  int _offset = 0;
+  bool _hasMore = false;
+  Future<void>? _pageInFlight;
+
+  /// Bumped on every page-1 reload so late responses from an older
+  /// [loadMore] are discarded instead of being appended to a fresh list.
+  int _generation = 0;
+
+  ProductListNotifier(
+    this._cacheService,
+    this._supabase, {
+    void Function(bool hasMore)? onHasMoreChanged,
+  })  : _onHasMoreChanged = onHasMoreChanged,
+        super(const AsyncValue.loading()) {
+    _load();
+  }
+
+  /// True while more server pages remain.
+  bool get hasMore => _hasMore;
+
+  void _setHasMore(bool value) {
+    if (_hasMore == value) return;
+    _hasMore = value;
+    if (mounted) _onHasMoreChanged?.call(value);
+  }
+
+  /// Fetches raw product rows `[from, to]` (inclusive), newest first.
+  /// `product_id` is a tie-breaker so rows with equal `created_at` never
+  /// repeat or go missing between pages.
+  Future<List<Map<String, dynamic>>> _fetchRows(int from, int to) async {
+    dynamic response;
+    try {
+      response = await _supabase
+          .from('products')
+          .select(_selectWithSeller)
+          .eq('status', 'ACTIVE')
+          .order('created_at', ascending: false)
+          .order('product_id', ascending: true)
+          .range(from, to);
+    } catch (joinErr) {
+      // Graceful fallback if unauthenticated RLS restricts the users join.
+      debugPrint('PRODUCTS_FETCH_JOIN_RESTRICTED: Falling back to direct products query without users join ($joinErr)');
+      response = await _supabase
+          .from('products')
+          .select(_selectWithoutSeller)
+          .eq('status', 'ACTIVE')
+          .order('created_at', ascending: false)
+          .order('product_id', ascending: true)
+          .range(from, to);
+    }
+    return SafeCast.toListOfMaps(response);
+  }
+
+  Future<void> _load() async {
+    final generation = ++_generation;
+    _pageInFlight = null;
+    try {
+      // Check if cache is available first for instant UI
+      final cached = _cacheService.getLocalCache();
+      if (cached != null && cached.isNotEmpty) {
+        state = AsyncValue.data(cached);
       }
 
-      final rawRows = SafeCast.toListOfMaps(response);
+      final rawRows = await _fetchRows(0, pageSize - 1);
+      if (generation != _generation || !mounted) return;
 
-      // Exclude listings whose seller has been un-verified/suspended (when users embed is present)
+      _offset = rawRows.length;
+      _setHasMore(rawRows.length == pageSize);
+
+      final products = _mapRows(rawRows);
+      if (products.isEmpty && !_hasMore) {
+        // Legitimate empty database — return empty list so clean empty state displays (Ponytail Audit M2)
+        _cacheService.saveToLocalCache([]);
+        state = const AsyncValue.data([]);
+        return;
+      }
+
+      _cacheService.saveToLocalCache(products);
+      state = AsyncValue.data(products);
+    } catch (e, st) {
+      if (generation != _generation || !mounted) return;
+      _setHasMore(false);
+      // Network/DB error — serve the last real result from cache when available.
+      // Bundled sample products are only used with --dart-define=DEMO_MODE=true;
+      // otherwise the feed shows its honest offline/error state.
+      final local = _cacheService.getLocalCache();
+      if (local != null && local.isNotEmpty) {
+        state = AsyncValue.data(local);
+      } else if (ApiConfig.demoMode) {
+        _cacheService.saveToLocalCache(_fallbackProducts);
+        state = AsyncValue.data(List.from(_fallbackProducts));
+      } else {
+        debugPrint('PRODUCTS_FETCH_FAILED: $e');
+        state = AsyncValue.error(e, st);
+      }
+    }
+  }
+
+  /// Fetches and appends the next page. Concurrent calls share one request.
+  /// A failed page keeps [hasMore] so the next scroll retries it.
+  Future<void> loadMore() {
+    if (!_hasMore || state is! AsyncData) return Future.value();
+    return _pageInFlight ??= _fetchNextPage().whenComplete(() {
+      _pageInFlight = null;
+    });
+  }
+
+  Future<void> _fetchNextPage() async {
+    final generation = _generation;
+    final from = _offset;
+    try {
+      final rawRows = await _fetchRows(from, from + pageSize - 1);
+      if (generation != _generation || !mounted) return;
+
+      _offset = from + rawRows.length;
+      _setHasMore(rawRows.length == pageSize);
+
+      final current = state.valueOrNull ?? const <Product>[];
+      final seen = current.map((p) => p.id).toSet();
+      final merged = [
+        ...current,
+        ..._mapRows(rawRows).where((p) => seen.add(p.id)),
+      ];
+      _cacheService.saveToLocalCache(merged);
+      state = AsyncValue.data(merged);
+    } catch (e) {
+      debugPrint('PRODUCTS_PAGE_FETCH_FAILED (offset $from): $e');
+      rethrow;
+    }
+  }
+
+  /// Fetches every remaining page. Used by screens that search or filter
+  /// across the whole catalog. Stops early if a page fails.
+  Future<void> loadAll() async {
+    while (_hasMore && mounted) {
+      final before = _offset;
+      try {
+        await loadMore();
+      } catch (_) {
+        return;
+      }
+      if (_offset == before) return;
+    }
+  }
+
+  /// Converts raw rows into [Product]s, dropping listings whose seller has
+  /// been un-verified/suspended (when the users embed is present).
+  List<Product> _mapRows(List<Map<String, dynamic>> rawRows) {
       final rows = rawRows.where((row) {
         final usersMap = row['users'] as Map<String, dynamic>?;
         if (usersMap != null && usersMap.containsKey('is_seller_verified')) {
@@ -564,14 +701,7 @@ class ProductListNotifier
         return true;
       }).toList();
 
-      if (rows.isEmpty) {
-        // Legitimate empty database — return empty list so clean empty state displays (Ponytail Audit M2)
-        _cacheService.saveToLocalCache([]);
-        state = const AsyncValue.data([]);
-        return;
-      }
-
-      final products = rows.map((row) {
+      return rows.map((row) {
         final images = (row['product_images'] as List<dynamic>?) ?? [];
         
         String imageUrl = '';
@@ -661,24 +791,6 @@ class ProductListNotifier
           categoryAttributes: categoryAttributes,
         );
       }).toList();
-
-      _cacheService.saveToLocalCache(products);
-      state = AsyncValue.data(products);
-    } catch (e, st) {
-      // Network/DB error — serve the last real result from cache when available.
-      // Bundled sample products are only used with --dart-define=DEMO_MODE=true;
-      // otherwise the feed shows its honest offline/error state.
-      final local = _cacheService.getLocalCache();
-      if (local != null && local.isNotEmpty) {
-        state = AsyncValue.data(local);
-      } else if (ApiConfig.demoMode) {
-        _cacheService.saveToLocalCache(_fallbackProducts);
-        state = AsyncValue.data(List.from(_fallbackProducts));
-      } else {
-        debugPrint('PRODUCTS_FETCH_FAILED: $e');
-        state = AsyncValue.error(e, st);
-      }
-    }
   }
 
   /// Adds a new product optimistically to the local state and inserts into Supabase.
@@ -875,7 +987,12 @@ final productsListNotifierProvider =
     StateNotifierProvider<ProductListNotifier, AsyncValue<List<Product>>>((ref) {
   final cache = ref.watch(productCacheServiceProvider);
   final supabase = SupabaseConfig.client;
-  return ProductListNotifier(cache, supabase);
+  return ProductListNotifier(
+    cache,
+    supabase,
+    onHasMoreChanged: (hasMore) =>
+        ref.read(productsHasMoreProvider.notifier).state = hasMore,
+  );
 });
 
 final productsListProvider = FutureProvider<List<Product>>((ref) async {
@@ -888,6 +1005,18 @@ final productsListProvider = FutureProvider<List<Product>>((ref) async {
     },
     error: (err, _) => throw err,
   );
+});
+
+/// Watch this from any screen that searches, filters or counts across the
+/// whole catalog (search results, storefronts, wishlist, profile). While it is
+/// watched, the remaining feed pages are fetched in the background so those
+/// screens never work from only the first page.
+final fullCatalogProvider = Provider<void>((ref) {
+  if (ref.watch(productsHasMoreProvider)) {
+    Future.microtask(
+      () => ref.read(productsListNotifierProvider.notifier).loadAll(),
+    );
+  }
 });
 
 /// Pure filter + sort pipeline shared by the Browse tab, the search results
