@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../../../core/theme.dart';
+import 'rotating_handoff_qr.dart';
 
 class QrScannerSheet extends StatefulWidget {
   final ValueChanged<String> onScanned;
@@ -40,7 +41,9 @@ class _QrScannerSheetState extends State<QrScannerSheet> {
       final raw = barcode.rawValue?.trim();
       if (raw != null && raw.isNotEmpty) {
         _hasScanned = true;
-        final match = RegExp(r'\b\d{6}\b').firstMatch(raw);
+        // A signed handover token is passed through whole; digging a 6-digit
+        // run out of it would corrupt it. Anything else is treated as a PIN.
+        final match = isHandoffQrToken(raw) ? null : RegExp(r'\b\d{6}\b').firstMatch(raw);
         final code = match != null ? match.group(0)! : raw;
         Navigator.pop(context);
         widget.onScanned(code);

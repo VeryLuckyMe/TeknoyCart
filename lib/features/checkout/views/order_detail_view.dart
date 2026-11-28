@@ -19,6 +19,7 @@ import 'package:teknoycart/core/models/product.dart';
 import 'package:teknoycart/core/utils/order_ui_helper.dart';
 import 'widgets/order_status_stepper.dart';
 import 'widgets/qr_scanner_sheet.dart';
+import 'widgets/rotating_handoff_qr.dart';
 import 'package:teknoycart/core/models/review.dart';
 import 'package:teknoycart/features/feed/providers/review_provider.dart';
 import 'package:teknoycart/features/feed/views/widgets/review_submission_sheet.dart';
@@ -733,14 +734,20 @@ class _OrderDetailViewState extends ConsumerState<OrderDetailView> with WidgetsB
     } catch (e) {
       if (mounted) {
         final errText = e.toString().toLowerCase();
-        final isExpiredOrLockout = errText.contains('expired') ||
-            errText.contains('reschedule') ||
-            errText.contains('locked');
+        // An expired rotating QR only means "scan the buyer's latest code";
+        // it must not send anyone to reschedule the meetup.
+        final isQrScanError = errText.contains('qr code');
+        final isExpiredOrLockout = !isQrScanError &&
+            (errText.contains('expired') ||
+                errText.contains('reschedule') ||
+                errText.contains('locked'));
 
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(isExpiredOrLockout
               ? 'Handoff code has expired. Please reschedule meetup to generate a fresh code.'
-              : 'Action failed: $e'),
+              : isQrScanError
+                  ? e.toString().replaceFirst('Exception: ', '')
+                  : 'Action failed: $e'),
           backgroundColor: Colors.red,
           duration: const Duration(seconds: 4),
           action: isExpiredOrLockout
@@ -1845,7 +1852,14 @@ class _OrderDetailViewState extends ConsumerState<OrderDetailView> with WidgetsB
                   onScanned: (scannedCode) async {
                     final sellerId = ref.read(authStateProvider).valueOrNull?.id;
                     if (sellerId != null) {
-                      await _handleSpringAction('verify-handoff', {'otp': scannedCode}, 'Handoff verified successfully!');
+                      // Signed rotating QR (FR-18) goes to the server for
+                      // signature + expiry checks; a plain 6-digit code is
+                      // treated like a typed PIN.
+                      if (isHandoffQrToken(scannedCode)) {
+                        await _handleSpringAction('verify-handoff-qr', {'token': scannedCode.trim()}, 'Handoff verified successfully!');
+                      } else {
+                        await _handleSpringAction('verify-handoff', {'otp': scannedCode}, 'Handoff verified successfully!');
+                      }
                     }
                   },
                   onManualRequested: _showOTPInputDialog,
@@ -2796,24 +2810,12 @@ class _OrderDetailViewState extends ConsumerState<OrderDetailView> with WidgetsB
                     ),
                   ],
                   const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(18),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.08),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: QrImageView(
-                      data: otp,
-                      version: QrVersions.auto,
-                      size: 160.0,
-                    ),
+                  // FR-18 / NFR-07: signed QR that rotates every 30 s and
+                  // expires after 60 s. Keyed on the PIN so a regenerated
+                  // code immediately fetches a matching QR.
+                  RotatingHandoffQr(
+                    key: ValueKey('handoff-qr-$otp'),
+                    orderId: _order['order_id']?.toString() ?? '',
                   ),
                   const SizedBox(height: 14),
                   Text(
