@@ -154,6 +154,26 @@ void main() {
       expect(find.text('At Meetup Spot? Refresh Code & QR'), findsOneWidget);
     });
 
+    testWidgets('Buyer with a Next Day meetup is not told the meetup is Today', (tester) async {
+      final activeAt = DateTime.now().toUtc().subtract(const Duration(hours: 1)).toIso8601String();
+      final order = makeOrder(
+        orderId: 'ORD-NXT-004',
+        status: 'MEETUP_SCHEDULED',
+        handoffOtp: '246810',
+        otpCreatedAt: activeAt,
+      );
+      order['pickup_day'] = 'Next Day';
+      final buyer = makeBuyerProfile();
+
+      await tester.pumpWidget(createWidget(order: order, user: buyer, isSeller: false, tester: tester));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Today'), findsNothing);
+      expect(find.text('Campus Meetup Scheduled'), findsOneWidget);
+      expect(find.textContaining('Next Day • 12:00 PM - 01:30 PM'), findsOneWidget);
+      expect(find.text('At Meetup Spot? Refresh Code & QR'), findsOneWidget);
+    });
+
     testWidgets('Seller in MEETUP_SCHEDULED sees Reschedule Meetup / Update Time button', (tester) async {
       final order = makeOrder(
         orderId: 'ORD-SEL-003',

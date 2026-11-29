@@ -2577,6 +2577,7 @@ class _OrderDetailViewState extends ConsumerState<OrderDetailView> with WidgetsB
         final pickupTime = (_order['pickup_time'] as String? ?? '').trim();
         final pickupLoc = (_order['pickup_location'] as String? ?? 'Campus Landmark').replaceAll('[PRE-ORDER] ', '').trim();
         final isTomorrowOrLater = pickupDay.toLowerCase().contains('tomorrow') ||
+            pickupDay.toLowerCase().contains('next day') ||
             pickupDay.toLowerCase().contains('next business day');
 
         buttons.add(
@@ -2787,7 +2788,7 @@ class _OrderDetailViewState extends ConsumerState<OrderDetailView> with WidgetsB
                           ),
                           const SizedBox(width: 6),
                           Text(
-                            pickupTime.isNotEmpty ? 'Code Ready • Today ($pickupTime)' : 'Active Code • Ready for Meetup',
+                            pickupTime.isNotEmpty ? 'Code Ready • $pickupDay ($pickupTime)' : 'Active Code • Ready for Meetup',
                             style: const TextStyle(
                               fontFamily: 'Inter',
                               fontSize: 11.5,
