@@ -8,6 +8,7 @@ import 'package:teknoycart/core/widgets/image_placeholder.dart';
 import 'package:teknoycart/core/supabase_client.dart';
 import 'package:teknoycart/core/theme.dart';
 import 'package:teknoycart/core/utils/order_ui_helper.dart';
+import 'package:teknoycart/core/utils/load_error_message.dart';
 import 'package:teknoycart/features/auth/providers/auth_provider.dart';
 import 'package:teknoycart/features/checkout/views/order_detail_view.dart';
 import 'package:http/http.dart' as http;
@@ -255,7 +256,7 @@ class _OrderHistoryViewState extends ConsumerState<OrderHistoryView>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to load purchases: $e')),
+          SnackBar(content: Text(loadErrorMessage(e, 'load your purchases'))),
         );
       }
       setState(() => _isLoadingBuyer = false);
@@ -352,7 +353,7 @@ class _OrderHistoryViewState extends ConsumerState<OrderHistoryView>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to load incoming orders: $e')),
+          SnackBar(content: Text(loadErrorMessage(e, 'load incoming orders'))),
         );
       }
       setState(() => _isLoadingSeller = false);

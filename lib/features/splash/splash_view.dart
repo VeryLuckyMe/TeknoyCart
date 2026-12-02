@@ -8,6 +8,7 @@ import '../../core/brand.dart';
 import '../../core/supabase_client.dart';
 import '../../core/theme.dart';
 import '../auth/services/auth_service.dart';
+import '../auth/utils/startup_session.dart';
 import '../auth/views/auth_gate_view.dart';
 import '../auth/views/widgets/auth_form_fields.dart';
 import '../feed/views/product_discovery_feed_view.dart';
@@ -279,13 +280,15 @@ class _SplashViewState extends ConsumerState<SplashView>
     final disableAnimations = WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations;
     if (disableAnimations) {
       await Future.delayed(const Duration(milliseconds: 200));
-      _finishNavigationDirectly();
+      await _finishNavigationDirectly();
       return;
     }
 
-    // Check user session immediately for authenticated fast-path
-    final session = SupabaseConfig.client.auth.currentSession;
-    final isLoggedIn = session != null && !AuthService.passwordRecoveryPending;
+    // Check user session immediately for authenticated fast-path. An expired
+    // saved sign-in is renewed first, so a refused one goes to login instead
+    // of opening the home screens signed out.
+    final isLoggedIn = await _hasUsableSession();
+    if (!mounted) return;
 
     if (isLoggedIn) {
       // ── LOGGED-IN FAST-PATH: Jump assembly to final state and execute Iris Reveal (zero waiting) ──
@@ -316,13 +319,23 @@ class _SplashViewState extends ConsumerState<SplashView>
     _executeAuthHandover();
   }
 
-  void _finishNavigationDirectly() {
+  Future<bool> _hasUsableSession() async {
+    if (AuthService.passwordRecoveryPending) return false;
+    final auth = SupabaseConfig.client.auth;
+    return hasUsableStartupSession(
+      session: auth.currentSession,
+      refresh: () async => (await auth.refreshSession()).session,
+    );
+  }
+
+  Future<void> _finishNavigationDirectly() async {
+    if (_hasNavigated || !mounted) return;
+    final isLoggedIn = await _hasUsableSession();
     if (_hasNavigated || !mounted) return;
     _hasNavigated = true;
     ref.read(isSplashCompletedProvider.notifier).state = true;
 
-    final session = SupabaseConfig.client.auth.currentSession;
-    if (session != null && !AuthService.passwordRecoveryPending) {
+    if (isLoggedIn) {
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => const ProductDiscoveryFeedView()),
       );

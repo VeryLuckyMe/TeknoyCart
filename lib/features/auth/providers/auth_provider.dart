@@ -31,11 +31,7 @@ class AuthNotifier extends StateNotifier<AsyncValue<Profile?>> {
     if (existingUser != null) {
       PresenceService.instance.startHeartbeat(existingUser.id);
       _subscribeToVerificationChanges(existingUser.id);
-      _authService.getEnrichedProfile(existingUser).then((enriched) {
-        if (mounted) {
-          state = AsyncValue.data(enriched);
-        }
-      });
+      _authService.getEnrichedProfile(existingUser).then(_applyEnriched);
     }
 
     // Auto-sync state and manage heartbeat for all auth changes (including auto-login / session restore)
@@ -46,9 +42,7 @@ class AuthNotifier extends StateNotifier<AsyncValue<Profile?>> {
         PresenceService.instance.startHeartbeat(user.id);
         _subscribeToVerificationChanges(user.id);
         final enriched = await _authService.getEnrichedProfile(seed);
-        if (mounted) {
-          state = AsyncValue.data(enriched);
-        }
+        _applyEnriched(enriched);
       } else {
         _verifChannel?.unsubscribe();
         _verifChannel = null;
@@ -110,10 +104,20 @@ class AuthNotifier extends StateNotifier<AsyncValue<Profile?>> {
     final current = state.valueOrNull ?? _authService.currentUser;
     if (current != null) {
       final enriched = await _authService.getEnrichedProfile(current);
-      if (mounted) {
-        state = AsyncValue.data(enriched);
-      }
+      _applyEnriched(enriched);
     }
+  }
+
+  /// Applies a loaded profile only while that same user is still signed in.
+  ///
+  /// Profile loading is asynchronous. If the session ends meanwhile (sign-out,
+  /// or an expired saved sign-in that the server refused to renew), writing
+  /// the profile back would put the old user on screen while every request
+  /// goes out signed out and is refused by row-level security.
+  void _applyEnriched(Profile enriched) {
+    if (!mounted) return;
+    if (_authService.currentUser?.id != enriched.id) return;
+    state = AsyncValue.data(enriched);
   }
 
   /// Sign in user with error handling and loading indicators.
