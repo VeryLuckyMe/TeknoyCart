@@ -646,7 +646,6 @@ class ChatService {
             // Fetch custom seller settings dynamically from store_profiles
             String? customActiveHours;
             String? customMeetupSpots;
-            String? sellerGcash;
             String? latestOrderStatus;
             try {
               final profile = await _client
@@ -658,11 +657,6 @@ class ChatService {
                 customActiveHours = profile['usual_active_hours'] as String?;
                 customMeetupSpots = profile['preferred_meetup_spots'] as String?;
               }
-
-              // Counterparty GCash is intentionally not exposed on the base
-              // users table (D12). The assistant omits the payment hint until
-              // the post-demo counterparty RPC exists.
-              sellerGcash = null;
 
               final orderRecord = await _client
                   .from('orders')
@@ -684,7 +678,6 @@ class ChatService {
               product,
               activeHours: customActiveHours,
               meetupSpots: customMeetupSpots,
-              gcashNumber: sellerGcash,
               orderStatus: latestOrderStatus,
               stock: await fetchAvailableStock(product.id) ?? 0,
             );
@@ -730,7 +723,6 @@ class ChatService {
       final responseText = _getAssistantResponse(
         content,
         product,
-        gcashNumber: '09171234567',
         orderStatus: 'APPROVED',
         // Demo rooms have no real inventory; keep the seeded listing available.
         stock: 3,
@@ -766,7 +758,6 @@ class ChatService {
     String? sellerFirstName,
     String? activeHours,
     String? meetupSpots,
-    String? gcashNumber,
     String? orderStatus,
     int stock = 0,
   }) {
@@ -845,10 +836,12 @@ class ChatService {
 
     // 4. Payment Instructions Inquiry
     if (msg.contains('pay') || msg.contains('bayad') || msg.contains('gcash') || msg.contains('payment') || msg.contains('cash') || msg.contains('cod') || msg.contains('mode of payment') || msg.contains('mop')) {
-      final gcashInfo = (gcashNumber != null && gcashNumber.isNotEmpty)
-          ? "You can send GCash to the seller at: **$gcashNumber**."
-          : "You can pay the seller directly in cash upon meetup.";
-      return "For payment instructions, we support both Cash on Delivery/Meetup and GCash.\n$gcashInfo\nPlease verify references if using GCash.";
+      // GCash goes through PayMongo escrow (FR-28/FR-29); buyers never pay
+      // the seller's GCash number directly.
+      return "For payment instructions, we support both Cash on Meetup and GCash.\n"
+          "Cash: pay the seller at the meetup.\n"
+          "GCash: after the seller accepts your order, tap Pay in the order to pay through PayMongo. "
+          "The payment is held until the handover, so never send money to the seller directly.";
     }
 
     // 5. Order Status Inquiry

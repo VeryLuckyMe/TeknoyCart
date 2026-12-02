@@ -514,7 +514,6 @@ class _InboxViewState extends ConsumerState<InboxView> {
     final otherUserName = room['other_user_name'] as String;
     final otherUserRole = room['other_user_role'] as String;
 
-    final isGcashProof = lastMsg.contains('[GCASH_RECEIPT_PROOF]');
     final isAccepted = lastMsg == 'Offer Accepted!' ||
         lastMsg.contains('Deal! 🤝') ||
         lastMsg.contains('Deal Accepted');
@@ -525,11 +524,7 @@ class _InboxViewState extends ConsumerState<InboxView> {
     FontWeight previewWeight = FontWeight.normal;
     String displayText = lastMsg;
 
-    if (isGcashProof) {
-      previewColor = Colors.blue;
-      previewWeight = FontWeight.w600;
-      displayText = 'GCash Receipt Attached';
-    } else if (isAccepted) {
+    if (isAccepted) {
       previewColor = TeknoyTheme.success;
       previewWeight = FontWeight.w600;
       displayText = 'Deal Accepted! Ready for Checkout';

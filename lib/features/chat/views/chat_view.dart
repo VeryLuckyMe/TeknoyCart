@@ -521,8 +521,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
                     final isMe = msg.senderId == (currentUser?.id ?? 'usr-buyer');
                     final isSending = msg.id.startsWith('temp-');
                     final isFailed = msg.id.startsWith('failed-');
-                    final isReceipt = msg.content.contains('[GCASH_RECEIPT_PROOF]');
-                    final hasImage = msg.imageUrl != null && !msg.content.contains('[GCASH_RECEIPT_PROOF]');
+                    final hasImage = msg.imageUrl != null;
                     final offerPrice = _parseOfferPrice(msg.content);
                     final isLatestOffer = index == latestOfferIndex;
 
@@ -814,36 +813,30 @@ class _ChatViewState extends ConsumerState<ChatView> {
                       opacity: isSending ? 0.7 : (isFailed ? 0.95 : 1.0),
                       child: Container(
                         margin: const EdgeInsets.symmetric(vertical: 6.0),
-                        padding: isReceipt
-                            ? const EdgeInsets.all(4.0)
-                            : const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
+                        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
                         decoration: BoxDecoration(
                           color: isMe
-                              ? (isReceipt ? Colors.transparent : (isFailed ? TeknoyTheme.citMaroon.withValues(alpha: 0.85) : TeknoyTheme.citMaroon))
+                              ? (isFailed ? TeknoyTheme.citMaroon.withValues(alpha: 0.85) : TeknoyTheme.citMaroon)
                               : (isDark ? TeknoyTheme.darkSurface : Colors.white),
-                          border: isReceipt
-                              ? null
-                              : Border.all(
-                                  color: isMe 
-                                      ? (isFailed ? Colors.red.withValues(alpha: 0.3) : Colors.transparent) 
-                                      : (isDark ? TeknoyTheme.darkBorder : TeknoyTheme.lightBorder),
-                                  width: 1,
-                                ),
+                          border: Border.all(
+                            color: isMe
+                                ? (isFailed ? Colors.red.withValues(alpha: 0.3) : Colors.transparent)
+                                : (isDark ? TeknoyTheme.darkBorder : TeknoyTheme.lightBorder),
+                            width: 1,
+                          ),
                           borderRadius: BorderRadius.only(
                             topLeft: const Radius.circular(16),
                             topRight: const Radius.circular(16),
                             bottomLeft: isMe ? const Radius.circular(16) : Radius.zero,
                             bottomRight: isMe ? Radius.zero : const Radius.circular(16),
                           ),
-                          boxShadow: isReceipt
-                              ? []
-                              : [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.02),
-                                    blurRadius: 4,
-                                    offset: const Offset(0, 2),
-                                  )
-                                ],
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.02),
+                              blurRadius: 4,
+                              offset: const Offset(0, 2),
+                            )
+                          ],
                         ),
                         constraints: BoxConstraints(
                           maxWidth: MediaQuery.of(context).size.width * 0.78,
@@ -919,168 +912,6 @@ class _ChatViewState extends ConsumerState<ChatView> {
                                       ),
                                     ),
                                   ],
-                                ),
-                              )
-                            : isReceipt
-                            ? InkWell(
-                                onTap: () {
-                                  // Open high-fidelity proof verification bottom sheet modal matching SRS FR-18/FR-19
-                                  showModalBottomSheet(
-                                    context: context,
-                                    shape: const RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-                                    ),
-                                    builder: (context) => Container(
-                                      padding: const EdgeInsets.all(24),
-                                      decoration: BoxDecoration(
-                                        color: isDark ? TeknoyTheme.darkBg : const Color(0xFFF9F9FB),
-                                        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-                                      ),
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                                        children: [
-                                          const Text(
-                                            'GCash P2P Proof of Payment',
-                                            style: TextStyle(
-                                              fontFamily: 'Outfit',
-                                              fontSize: 20,
-                                              fontWeight: FontWeight.bold,
-                                              color: TeknoyTheme.citMaroon,
-                                              letterSpacing: -0.5,
-                                            ),
-                                            textAlign: TextAlign.center,
-                                          ),
-                                          const SizedBox(height: 6),
-                                          const Text(
-                                            'Verify the reference details against your GCash account before completing meetup.',
-                                            style: TextStyle(fontFamily: 'Inter', fontSize: 12, color: Colors.grey),
-                                            textAlign: TextAlign.center,
-                                          ),
-                                          const SizedBox(height: 20),
-                                          Container(
-                                            padding: const EdgeInsets.all(20),
-                                            decoration: BoxDecoration(
-                                              color: isDark ? TeknoyTheme.darkSurface : Colors.blue.shade50,
-                                              borderRadius: BorderRadius.circular(16),
-                                              border: Border.all(
-                                                color: isDark ? TeknoyTheme.darkBorder : Colors.blue.shade200,
-                                              ),
-                                            ),
-                                            child: Column(
-                                              children: [
-                                                const Icon(Icons.receipt_long_rounded, color: Colors.blue, size: 44),
-                                                const SizedBox(height: 12),
-                                                const Text(
-                                                  'GCASH Reference No: 9028 1123 4567',
-                                                  style: TextStyle(fontFamily: 'Outfit', fontWeight: FontWeight.bold, fontSize: 15),
-                                                ),
-                                                const SizedBox(height: 4),
-                                                Text(
-                                                  'Amount Transferred: ₱${widget.product.price.toStringAsFixed(2)}',
-                                                  style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: Colors.grey),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          const SizedBox(height: 24),
-                                          Row(
-                                            children: [
-                                              Expanded(
-                                                child: OutlinedButton(
-                                                  onPressed: () => Navigator.pop(context),
-                                                  style: OutlinedButton.styleFrom(
-                                                    side: const BorderSide(color: Colors.grey),
-                                                    foregroundColor: Colors.grey,
-                                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                                                    padding: const EdgeInsets.symmetric(vertical: 16),
-                                                  ),
-                                                  child: const Text('Close', style: TextStyle(fontFamily: 'Outfit', fontWeight: FontWeight.bold)),
-                                                ),
-                                              ),
-                                              const SizedBox(width: 12),
-                                              Expanded(
-                                                child: ElevatedButton(
-                                                  onPressed: () {
-                                                    Navigator.pop(context);
-                                                    final currUser = ref.read(authStateProvider).valueOrNull;
-                                                    if (currUser != null) {
-                                                      ref.read(chatControllerProvider.notifier).postMessage(
-                                                        senderId: currUser.id,
-                                                        receiverId: widget.product.sellerId == currUser.id 
-                                                            ? msg.senderId
-                                                            : widget.product.sellerId,
-                                                        content: 'GCash Payment Verified! Deal Completed.',
-                                                        roomId: widget.roomId,
-                                                        product: widget.product,
-                                                      );
-                                                    }
-                                                    ScaffoldMessenger.of(context).showSnackBar(
-                                                      const SnackBar(
-                                                        content: Text('P2P GCash Transfer Approved & Verified!'),
-                                                        backgroundColor: TeknoyTheme.success,
-                                                      ),
-                                                    );
-                                                  },
-                                                  style: ElevatedButton.styleFrom(
-                                                    backgroundColor: TeknoyTheme.success,
-                                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                                                    padding: const EdgeInsets.symmetric(vertical: 16),
-                                                  ),
-                                                  child: const Text('Verify Proof', style: TextStyle(fontFamily: 'Outfit', fontWeight: FontWeight.bold)),
-                                                ),
-                                              ),
-                                            ],
-                                          )
-                                        ],
-                                      ),
-                                    ),
-                                  );
-                                },
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    color: isDark ? const Color(0xFF1E3A5F) : Colors.blue.shade50,
-                                    borderRadius: BorderRadius.circular(16),
-                                    border: Border.all(
-                                      color: isDark ? const Color(0xFF2B5B9C) : Colors.blue.shade200,
-                                      width: 1.5,
-                                    ),
-                                  ),
-                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Icon(Icons.receipt_long_rounded, color: Colors.blue, size: 28),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Text(
-                                              'GCash Receipt.png',
-                                              style: TextStyle(
-                                                fontFamily: 'Outfit',
-                                                color: isDark ? Colors.white : Colors.blue.shade900,
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 2),
-                                            const Text(
-                                              'Tap to verify payment proof',
-                                              style: TextStyle(
-                                                fontFamily: 'Inter',
-                                                color: Colors.grey,
-                                                fontSize: 11,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      const Icon(Icons.verified_user_rounded, color: Colors.blue, size: 18),
-                                    ],
-                                  ),
                                 ),
                               )
                             : Column(
