@@ -2,16 +2,19 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:teknoycart/core/theme.dart';
 import 'package:teknoycart/core/providers/theme_provider.dart';
 import 'package:teknoycart/core/supabase_client.dart';
 import 'package:teknoycart/features/auth/providers/auth_provider.dart';
+import 'package:teknoycart/features/auth/services/avatar_service.dart';
 import 'package:teknoycart/features/auth/views/widgets/privacy_consent_sheet.dart';
 import 'package:teknoycart/features/feed/providers/product_provider.dart';
 import 'package:teknoycart/features/feed/providers/review_provider.dart';
 import 'package:teknoycart/features/feed/views/manage_listings_view.dart';
 import 'package:teknoycart/features/feed/views/seller_storefront_view.dart';
+import 'package:teknoycart/features/feed/views/store_branding_view.dart';
 import 'package:teknoycart/features/feed/views/widgets/buyer_reviews_sheet.dart';
 import 'package:teknoycart/features/feed/views/wishlist_view.dart';
 import 'package:teknoycart/features/reports/views/financial_reports_view.dart';
@@ -48,6 +51,58 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
   static String _orNotConfigured(String? value) {
     final v = value?.trim() ?? '';
     return v.isEmpty ? 'Not Configured' : v;
+  }
+
+  bool _isUploadingAvatar = false;
+
+  /// Picks a picture from the gallery and saves it as the profile picture
+  /// (SRS FR-04). Downscaled before upload to stay well under the 2 MB limit.
+  Future<void> _changeAvatar() async {
+    if (_isUploadingAvatar) return;
+    final XFile? picked;
+    try {
+      picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 80,
+        maxWidth: 512,
+        maxHeight: 512,
+      );
+    } catch (e) {
+      _showAvatarError('Could not open your gallery: $e');
+      return;
+    }
+    if (picked == null) return;
+
+    setState(() => _isUploadingAvatar = true);
+    try {
+      await AvatarService(SupabaseConfig.client).uploadAvatar(picked);
+      await ref.read(authNotifierProvider.notifier).refreshProfile();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Profile picture updated.'),
+          backgroundColor: TeknoyTheme.success,
+        ),
+      );
+    } catch (e) {
+      debugPrint('AVATAR_UPLOAD: $e');
+      _showAvatarError(_avatarErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _isUploadingAvatar = false);
+    }
+  }
+
+  static String _avatarErrorMessage(Object e) {
+    if (e is StateError) return e.message;
+    if (e is ArgumentError) return e.message.toString();
+    return 'Your profile picture could not be uploaded. Please try again.';
+  }
+
+  void _showAvatarError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: TeknoyTheme.error),
+    );
   }
 
   Future<void> _updateProfileMetadata(String dept, String contact, String gcashNumber, {String? storeName}) async {
@@ -233,7 +288,26 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 16),
+                      // Profile picture (FR-04)
+                      OutlinedButton.icon(
+                        onPressed: isSaving
+                            ? null
+                            : () {
+                                Navigator.pop(modalContext);
+                                _changeAvatar();
+                              },
+                        icon: const Icon(Icons.photo_camera_outlined, size: 20),
+                        label: const Text(
+                          'Change Profile Picture',
+                          style: TextStyle(fontFamily: 'Outfit', fontWeight: FontWeight.w600),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
                       // Department Dropdown
                       const Text(
                         'CIT-U Department / College',
@@ -788,6 +862,7 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                 _buildWildcatIdPassCard(
                   context: context,
                   name: name,
+                  avatarUrl: user?.avatarUrl,
                   email: email,
                   studentId: studentId,
                   dept: dept,
@@ -918,12 +993,12 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                       ),
                       isDark: isDark,
                     ),
-                    if (isSeller)
+                    if (isSeller) ...[
                       _buildGroupedSettingRow(
                         icon: Icons.storefront_outlined,
                         title: storeName,
                         subtitle: 'Store Display Name',
-                        showDivider: false,
+                        showDivider: true,
                         onTap: () => _showEditProfileModal(
                           context,
                           currentDept: dept,
@@ -934,6 +1009,23 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                         ),
                         isDark: isDark,
                       ),
+                      _buildGroupedSettingRow(
+                        icon: Icons.photo_camera_back_outlined,
+                        title: 'Store Branding',
+                        subtitle: 'Logo, banner and description buyers see',
+                        showDivider: false,
+                        onTap: () {
+                          if (rawId.isEmpty) return;
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => StoreBrandingView(sellerId: rawId),
+                            ),
+                          );
+                        },
+                        isDark: isDark,
+                      ),
+                    ],
                   ],
                 ),
 
@@ -1164,6 +1256,7 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
   Widget _buildWildcatIdPassCard({
     required BuildContext context,
     required String name,
+    required String? avatarUrl,
     required String email,
     required String studentId,
     required String dept,
@@ -1171,6 +1264,7 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
     required bool isVerified,
     required bool isDark,
   }) {
+    final hasAvatar = avatarUrl != null && avatarUrl.trim().isNotEmpty;
     final cardBg = isDark ? TeknoyTheme.darkSurfaceAlt : Colors.white;
     final cardBorder = isDark ? TeknoyTheme.darkCardBorder : TeknoyTheme.lightCardBorder;
 
@@ -1277,31 +1371,75 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Dual-ring Avatar
-                      Container(
-                        padding: const EdgeInsets.all(3),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: TeknoyTheme.citGold, width: 1.5),
-                        ),
-                        child: Container(
-                          padding: const EdgeInsets.all(2.5),
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: TeknoyTheme.citMaroon,
-                          ),
-                          child: CircleAvatar(
-                            radius: 34,
-                            backgroundColor: isDark ? const Color(0xFF222228) : const Color(0xFFF0F0F4),
-                            child: Text(
-                              name.isNotEmpty ? name[0].toUpperCase() : 'W',
-                              style: const TextStyle(
-                                fontFamily: 'Outfit',
-                                fontSize: 26,
-                                fontWeight: FontWeight.w800,
-                                color: TeknoyTheme.citMaroon,
+                      // Dual-ring Avatar; tap to change the profile picture
+                      Semantics(
+                        button: true,
+                        label: hasAvatar ? 'Change profile picture' : 'Add profile picture',
+                        child: GestureDetector(
+                          onTap: _isUploadingAvatar ? null : _changeAvatar,
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(3),
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: TeknoyTheme.citGold, width: 1.5),
+                                ),
+                                child: Container(
+                                  padding: const EdgeInsets.all(2.5),
+                                  decoration: const BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: TeknoyTheme.citMaroon,
+                                  ),
+                                  child: CircleAvatar(
+                                    radius: 34,
+                                    backgroundColor: isDark ? const Color(0xFF222228) : const Color(0xFFF0F0F4),
+                                    foregroundImage: hasAvatar && !_isUploadingAvatar
+                                        ? NetworkImage(avatarUrl)
+                                        : null,
+                                    child: _isUploadingAvatar
+                                        ? const SizedBox(
+                                            width: 22,
+                                            height: 22,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2.4,
+                                              color: TeknoyTheme.citMaroon,
+                                            ),
+                                          )
+                                        : Text(
+                                            name.isNotEmpty ? name[0].toUpperCase() : 'W',
+                                            style: const TextStyle(
+                                              fontFamily: 'Outfit',
+                                              fontSize: 26,
+                                              fontWeight: FontWeight.w800,
+                                              color: TeknoyTheme.citMaroon,
+                                            ),
+                                          ),
+                                  ),
+                                ),
                               ),
-                            ),
+                              Positioned(
+                                right: -2,
+                                bottom: -2,
+                                child: Container(
+                                  padding: const EdgeInsets.all(5),
+                                  decoration: BoxDecoration(
+                                    color: TeknoyTheme.citGold,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: isDark ? TeknoyTheme.darkSurfaceAlt : Colors.white,
+                                      width: 2,
+                                    ),
+                                  ),
+                                  child: const Icon(
+                                    Icons.photo_camera_rounded,
+                                    size: 13,
+                                    color: TeknoyTheme.citMaroon,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),

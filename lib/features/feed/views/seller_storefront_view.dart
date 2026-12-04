@@ -10,6 +10,8 @@ import 'package:teknoycart/core/models/product.dart';
 import 'package:teknoycart/features/feed/providers/product_provider.dart';
 import 'package:teknoycart/features/feed/views/product_detail_view.dart';
 import 'package:teknoycart/features/feed/providers/review_provider.dart';
+import 'package:teknoycart/features/feed/services/store_branding_service.dart';
+import 'package:teknoycart/features/feed/views/store_branding_view.dart';
 
 /// State-of-the-Art Seller Storefront View matching modern campus marketplace design (Figma Node 1:39 style).
 class SellerStorefrontView extends ConsumerStatefulWidget {
@@ -30,6 +32,7 @@ class _SellerStorefrontViewState extends ConsumerState<SellerStorefrontView> {
   String _searchQuery = '';
   String? _fetchedStoreName;
   String? _fetchedOwnerName;
+  StoreBranding _branding = const StoreBranding();
   bool _isFollowing = false;
   int _activeTab = 0; // 0: Home, 1: Products, 2: Categories, 3: Feed
   String _sortBy = 'latest'; // latest, price_low, price_high
@@ -43,32 +46,42 @@ class _SellerStorefrontViewState extends ConsumerState<SellerStorefrontView> {
   }
 
   Future<void> _loadStoreProfile() async {
+    final client = SupabaseConfig.client;
+
+    // 1. Store name, logo, banner and description (SRS FR-04). If the branding
+    //    columns are missing (migration v24 not applied), still load the name.
     try {
-      final client = SupabaseConfig.client;
+      final branding = await StoreBrandingService(client).load(widget.sellerId);
+      if (mounted) {
+        setState(() {
+          _branding = branding;
+          if (branding.storeName != null) _fetchedStoreName = branding.storeName;
+        });
+      }
+    } catch (e) {
+      debugPrint('STOREFRONT_BRANDING: $e');
+      try {
+        final profile = await client
+            .from('store_profiles')
+            .select('store_name')
+            .eq('seller_id', widget.sellerId)
+            .maybeSingle();
+        final name = (profile?['store_name'] as String?)?.trim();
+        if (mounted && name != null && name.isNotEmpty) {
+          setState(() => _fetchedStoreName = name);
+        }
+      } catch (_) {}
+    }
 
-      // 1. Fetch store_name from store_profiles table
-      final profile = await client
-          .from('store_profiles')
-          .select('store_name')
-          .eq('seller_id', widget.sellerId)
-          .maybeSingle();
-
-      // 2. Fetch the public owner name (anon-safe view, no PII)
+    // 2. Fetch the public owner name (anon-safe view, no PII)
+    try {
       final userRecord = await client
           .from('public_profiles')
           .select('full_name')
           .eq('user_id', widget.sellerId)
           .maybeSingle();
-
-      if (mounted) {
-        setState(() {
-          if (profile != null && profile['store_name'] != null) {
-            _fetchedStoreName = profile['store_name'] as String;
-          }
-          if (userRecord != null && userRecord['full_name'] != null) {
-            _fetchedOwnerName = userRecord['full_name'] as String;
-          }
-        });
+      if (mounted && userRecord != null && userRecord['full_name'] != null) {
+        setState(() => _fetchedOwnerName = userRecord['full_name'] as String);
       }
     } catch (_) {}
   }
@@ -236,10 +249,24 @@ class _SellerStorefrontViewState extends ConsumerState<SellerStorefrontView> {
             children: [
             // ── 1. Premium Store Header Card (Dark Red / Maroon Container) ──
             Container(
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 color: TeknoyTheme.citMaroon,
-                borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
+                borderRadius: const BorderRadius.vertical(bottom: Radius.circular(24)),
+                // Store banner behind the header, darkened so the white text
+                // stays readable. Falls back to plain maroon.
+                image: _branding.bannerUrl == null
+                    ? null
+                    : DecorationImage(
+                        image: NetworkImage(_branding.bannerUrl!),
+                        fit: BoxFit.cover,
+                        colorFilter: ColorFilter.mode(
+                          Colors.black.withValues(alpha: 0.5),
+                          BlendMode.darken,
+                        ),
+                        onError: (e, _) => debugPrint('STOREFRONT_BANNER: $e'),
+                      ),
               ),
+              clipBehavior: Clip.antiAlias,
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -263,13 +290,8 @@ class _SellerStorefrontViewState extends ConsumerState<SellerStorefrontView> {
                             ),
                           ],
                         ),
-                        child: const Center(
-                          child: Icon(
-                            Icons.storefront_rounded,
-                            color: TeknoyTheme.citMaroon,
-                            size: 38,
-                          ),
-                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: StoreLogo(url: _branding.logoUrl, size: 72),
                       ),
                       const SizedBox(width: 14),
 
@@ -347,6 +369,20 @@ class _SellerStorefrontViewState extends ConsumerState<SellerStorefrontView> {
                       ),
                     ],
                   ),
+                  if (_branding.description != null) ...[
+                    const SizedBox(height: 14),
+                    Text(
+                      _branding.description!,
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 13,
+                        height: 1.4,
+                        color: Colors.white.withValues(alpha: 0.92),
+                      ),
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
                   const SizedBox(height: 18),
 
                   // Action Buttons Row: Follow & Chat
