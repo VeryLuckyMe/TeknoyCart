@@ -220,9 +220,9 @@ class ChatInputBar extends StatelessWidget {
                       // Attachment Icon — real image picker
                       IconButton(
                         tooltip: 'Attach image',
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.add_circle_outline_rounded,
-                          color: TeknoyTheme.citMaroon,
+                          color: isDark ? TeknoyTheme.citGold : TeknoyTheme.citMaroon,
                           size: 26,
                         ),
                         onPressed: isUploadingImage
@@ -246,8 +246,13 @@ class ChatInputBar extends StatelessWidget {
                           },
                           decoration: InputDecoration(
                             hintText: 'Type your message...',
+                            hintStyle: TextStyle(
+                              color: isDark ? Colors.white54 : Colors.black45,
+                            ),
                             filled: true,
-                            fillColor: Theme.of(context).cardColor,
+                            fillColor: isDark
+                                ? TeknoyTheme.darkSurfaceHigh
+                                : Theme.of(context).cardColor,
                             contentPadding: const EdgeInsets.symmetric(
                               horizontal: 16,
                               vertical: 12,
@@ -255,13 +260,15 @@ class ChatInputBar extends StatelessWidget {
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(24),
                               borderSide: BorderSide(
-                                color: Theme.of(context).dividerColor.withValues(alpha: 0.1),
+                                color: isDark
+                                    ? TeknoyTheme.darkBorder
+                                    : Theme.of(context).dividerColor.withValues(alpha: 0.1),
                               ),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(24),
-                              borderSide: const BorderSide(
-                                color: TeknoyTheme.citMaroon,
+                              borderSide: BorderSide(
+                                color: isDark ? TeknoyTheme.citGold : TeknoyTheme.citMaroon,
                                 width: 1.5,
                               ),
                             ),

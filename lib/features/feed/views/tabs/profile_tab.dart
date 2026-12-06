@@ -19,6 +19,10 @@ import 'package:teknoycart/features/feed/views/widgets/buyer_reviews_sheet.dart'
 import 'package:teknoycart/features/feed/views/wishlist_view.dart';
 import 'package:teknoycart/features/reports/views/financial_reports_view.dart';
 
+/// Local view-mode toggle for sellers to preview/switch between Student Seller
+/// and Student Buyer modes without a backend role-switch API.
+final profileSellerViewModeProvider = StateProvider<bool>((ref) => true);
+
 /// Provider to dynamically count completed orders/deals for a given user ID
 final userCompletedDealsCountProvider = FutureProvider.family<int, String>((ref, userId) async {
   if (userId.isEmpty) return 0;
@@ -845,6 +849,7 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
 
     final bool isVerified = user?.isSellerVerified ?? false;
     final isSeller = user?.isSeller ?? false;
+    final isSellerViewMode = isSeller ? ref.watch(profileSellerViewModeProvider) : false;
     final String studentId = user?.studentId ?? 'Pending';
 
     final String rawStoreName = (SupabaseConfig.client.auth.currentUser?.userMetadata?['store_name'] as String?) ?? '';
@@ -867,6 +872,7 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                   studentId: studentId,
                   dept: dept,
                   isSeller: isSeller,
+                  isSellerViewMode: isSellerViewMode,
                   isVerified: isVerified,
                   isDark: isDark,
                 ),
@@ -874,17 +880,18 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                 const SizedBox(height: 16),
 
                 // 2. Role-Adaptive Credential Strip (Ponytail Audit)
-                _buildRoleAdaptiveStrip(
-                  context: context,
-                  rawId: rawId,
-                  name: name,
-                  storeName: storeName,
-                  isSeller: isSeller,
-                  isVerified: isVerified,
-                  isDark: isDark,
-                ),
-
-                const SizedBox(height: 16),
+                if (!isSeller || isSellerViewMode) ...[
+                  _buildRoleAdaptiveStrip(
+                    context: context,
+                    rawId: rawId,
+                    name: name,
+                    storeName: storeName,
+                    isSeller: isSeller,
+                    isVerified: isVerified,
+                    isDark: isDark,
+                  ),
+                  const SizedBox(height: 16),
+                ],
 
                 // 3. 3-Pillar Reputation & Metrics Strip
                 _buildProfileMetricsStrip(
@@ -1261,6 +1268,7 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
     required String studentId,
     required String dept,
     required bool isSeller,
+    required bool isSellerViewMode,
     required bool isVerified,
     required bool isDark,
   }) {
@@ -1596,6 +1604,70 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                             ),
                           ),
                       ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  // Active Role Chip (Student Buyer / Student Seller); sellers can toggle view mode locally
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: InkWell(
+                      onTap: isSeller
+                          ? () {
+                              ref.read(profileSellerViewModeProvider.notifier).state =
+                                  !isSellerViewMode;
+                            }
+                          : null,
+                      borderRadius: BorderRadius.circular(20),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: isSellerViewMode
+                              ? TeknoyTheme.citGold.withValues(alpha: isDark ? 0.18 : 0.2)
+                              : TeknoyTheme.citMaroon.withValues(alpha: isDark ? 0.2 : 0.1),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: isSellerViewMode
+                                ? TeknoyTheme.citGold.withValues(alpha: 0.65)
+                                : TeknoyTheme.citMaroon.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              isSellerViewMode
+                                  ? Icons.storefront_rounded
+                                  : Icons.shopping_bag_outlined,
+                              size: 13,
+                              color: isSellerViewMode
+                                  ? (isDark ? TeknoyTheme.citGold : const Color(0xFF92400E))
+                                  : TeknoyTheme.citMaroon,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              isSellerViewMode ? 'Student Seller' : 'Student Buyer',
+                              style: TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: isSellerViewMode
+                                    ? (isDark ? TeknoyTheme.citGold : const Color(0xFF92400E))
+                                    : TeknoyTheme.citMaroon,
+                              ),
+                            ),
+                            if (isSeller) ...[
+                              const SizedBox(width: 6),
+                              Icon(
+                                Icons.swap_horiz_rounded,
+                                size: 14,
+                                color: isSellerViewMode
+                                    ? (isDark ? TeknoyTheme.citGold : const Color(0xFF92400E))
+                                    : TeknoyTheme.citMaroon,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ],

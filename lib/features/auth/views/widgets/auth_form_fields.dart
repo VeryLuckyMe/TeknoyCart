@@ -347,6 +347,7 @@ const List<CitDepartmentOption> citDepartmentOptions = [
   CitDepartmentOption(code: 'CCJ', name: 'College of Criminal Justice'),
   CitDepartmentOption(code: 'JHS', name: 'Junior High School'),
   CitDepartmentOption(code: 'SHS', name: 'Senior High School'),
+  CitDepartmentOption(code: 'FACULTY', name: 'Faculty Members'),
 ];
 
 /// Premium styled dropdown field matching AuthInputField aesthetics

@@ -20,6 +20,7 @@ import 'package:teknoycart/core/utils/order_ui_helper.dart';
 import 'widgets/order_status_stepper.dart';
 import 'widgets/qr_scanner_sheet.dart';
 import 'widgets/rotating_handoff_qr.dart';
+import 'order_history_view.dart';
 import 'package:teknoycart/core/models/review.dart';
 import 'package:teknoycart/features/feed/providers/review_provider.dart';
 import 'package:teknoycart/features/feed/views/widgets/review_submission_sheet.dart';
@@ -458,6 +459,7 @@ class _OrderDetailViewState extends ConsumerState<OrderDetailView> with WidgetsB
           }
         }
       }
+      OrderHistoryView.invalidateCache();
       await _refreshOrder();
     } catch (e) {
       if (mounted) {
@@ -508,7 +510,8 @@ class _OrderDetailViewState extends ConsumerState<OrderDetailView> with WidgetsB
             }
           } catch (_) {}
         }
-        await _refreshOrder();
+        OrderHistoryView.invalidateCache();
+      await _refreshOrder();
         if (_status == 'ESCROWED') {
           if (showFeedback && mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
@@ -529,7 +532,8 @@ class _OrderDetailViewState extends ConsumerState<OrderDetailView> with WidgetsB
         }
       } else {
         // Resilient check: Database might already have been moved to ESCROWED by webhook
-        await _refreshOrder();
+        OrderHistoryView.invalidateCache();
+      await _refreshOrder();
         if (_status == 'ESCROWED') {
           if (showFeedback && mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
@@ -551,6 +555,7 @@ class _OrderDetailViewState extends ConsumerState<OrderDetailView> with WidgetsB
       }
     } catch (e) {
       debugPrint('Sync payment notice: $e');
+      OrderHistoryView.invalidateCache();
       await _refreshOrder();
       if (_status == 'ESCROWED') {
         if (showFeedback && mounted) {
@@ -724,6 +729,7 @@ class _OrderDetailViewState extends ConsumerState<OrderDetailView> with WidgetsB
         await _callSpringApi(action, body);
       }
 
+      OrderHistoryView.invalidateCache();
       await _refreshOrder();
       if (mounted && successMsg.isNotEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -1355,8 +1361,17 @@ class _OrderDetailViewState extends ConsumerState<OrderDetailView> with WidgetsB
 
     if (!mounted) return;
 
-    final landmarks = ['Library Lobby', 'Canteen Area', 'Science Building Lobby', 'Admin Building Vestibule', 'Wildcat Circle'];
-    final timeSlots = [
+    final landmarks = [
+      'Library Lobby',
+      'Canteen Area',
+      'Science Building Lobby',
+      'Admin Building Vestibule',
+      'Wildcat Circle',
+      'Main Gate',
+      'Library Quad',
+      'GLE/CID Lobby',
+    ];
+    final timeSlots = <String>[
       '09:00 AM - 10:30 AM',
       '12:00 PM - 01:30 PM',
       '03:00 PM - 04:30 PM',
@@ -1367,7 +1382,10 @@ class _OrderDetailViewState extends ConsumerState<OrderDetailView> with WidgetsB
     String selectedLandmark = landmarks.contains(rawLoc) ? rawLoc : landmarks.first;
 
     String rawTime = (_order['pickup_time'] as String? ?? '').trim();
-    String selectedTime = timeSlots.contains(rawTime) ? rawTime : '12:00 PM - 01:30 PM';
+    if (rawTime.isNotEmpty && !timeSlots.contains(rawTime)) {
+      timeSlots.add(rawTime);
+    }
+    String selectedTime = rawTime.isNotEmpty ? rawTime : '12:00 PM - 01:30 PM';
 
     String rawDay = (_order['pickup_day'] as String? ?? '').trim();
     final dayOptions = <String>[
@@ -1375,14 +1393,14 @@ class _OrderDetailViewState extends ConsumerState<OrderDetailView> with WidgetsB
       'Tomorrow',
       rawDay == 'Next Business Day' ? 'Next Business Day' : 'Next Day',
     ];
-    String selectedDay = dayOptions.contains(rawDay) ? rawDay : dayOptions.first;
+    String selectedDay = rawDay.isNotEmpty ? rawDay : dayOptions.first;
 
     final isReschedule = _status == 'MEETUP_SCHEDULED';
     final bool hasBuyerSchedule = !isPreorder &&
         !isReschedule &&
         landmarks.contains(rawLoc) &&
-        timeSlots.contains(rawTime) &&
-        dayOptions.contains(rawDay);
+        rawTime.isNotEmpty &&
+        rawDay.isNotEmpty;
     bool isEditingSchedule = !hasBuyerSchedule;
 
     String generateMessage(String landmark, String day, String time) {
@@ -1625,30 +1643,125 @@ class _OrderDetailViewState extends ConsumerState<OrderDetailView> with WidgetsB
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
-                      children: dayOptions.map((day) {
-                        final isSel = selectedDay == day;
-                        return ChoiceChip(
-                          label: Text(day, style: TextStyle(fontFamily: 'Outfit', fontWeight: FontWeight.bold, color: isSel ? Colors.white : (isDark ? Colors.white70 : Colors.black87))),
-                          selected: isSel,
-                          selectedColor: TeknoyTheme.citMaroon,
-                          backgroundColor: isDark ? const Color(0xFF24242C) : const Color(0xFFF1F1F4),
-                          onSelected: (val) {
-                            if (val) {
-                              setModalState(() {
-                                selectedDay = day;
-                                updateTextIfNotCustomized();
-                              });
-                            }
+                      runSpacing: 8,
+                      children: [
+                        ...dayOptions.map((day) {
+                          final isSel = selectedDay == day;
+                          return ChoiceChip(
+                            label: Text(day, style: TextStyle(fontFamily: 'Outfit', fontWeight: FontWeight.bold, color: isSel ? Colors.white : (isDark ? Colors.white70 : Colors.black87))),
+                            selected: isSel,
+                            selectedColor: TeknoyTheme.citMaroon,
+                            backgroundColor: isDark ? const Color(0xFF24242C) : const Color(0xFFF1F1F4),
+                            onSelected: (val) {
+                              if (val) {
+                                setModalState(() {
+                                  selectedDay = day;
+                                  updateTextIfNotCustomized();
+                                });
+                              }
+                            },
+                          );
+                        }),
+                        Builder(
+                          builder: (context) {
+                            final isCustomDay = !dayOptions.contains(selectedDay);
+                            return ChoiceChip(
+                              avatar: Icon(
+                                Icons.calendar_today_rounded,
+                                size: 14,
+                                color: isCustomDay ? TeknoyTheme.citGold : (isDark ? Colors.white70 : Colors.black54),
+                              ),
+                              label: Text(
+                                isCustomDay ? selectedDay : 'Custom...',
+                                style: TextStyle(
+                                  fontFamily: 'Outfit',
+                                  fontWeight: FontWeight.bold,
+                                  color: isCustomDay ? Colors.white : (isDark ? Colors.white70 : Colors.black87),
+                                ),
+                              ),
+                              selected: isCustomDay,
+                              selectedColor: TeknoyTheme.citMaroon,
+                              backgroundColor: isDark ? const Color(0xFF24242C) : const Color(0xFFF1F1F4),
+                              onSelected: (_) async {
+                                final now = DateTime.now();
+                                final pickedDate = await showDatePicker(
+                                  context: ctx,
+                                  initialDate: now,
+                                  firstDate: now,
+                                  lastDate: now.add(const Duration(days: 30)),
+                                );
+                                if (pickedDate == null || !ctx.mounted) return;
+                                final pickedTime = await showTimePicker(
+                                  context: ctx,
+                                  initialTime: TimeOfDay.now(),
+                                );
+                                if (!ctx.mounted) return;
+                                const months = [
+                                  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+                                  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+                                ];
+                                final formattedDate = '${months[pickedDate.month - 1]} ${pickedDate.day}';
+                                setModalState(() {
+                                  selectedDay = formattedDate;
+                                  if (pickedTime != null) {
+                                    final formattedTime = pickedTime.format(ctx);
+                                    if (!timeSlots.contains(formattedTime)) {
+                                      timeSlots.add(formattedTime);
+                                    }
+                                    selectedTime = formattedTime;
+                                  }
+                                  updateTextIfNotCustomized();
+                                });
+                              },
+                            );
                           },
-                        );
-                      }).toList(),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 14),
 
                     // Time Slot Selector
-                    const Text('2. Campus Time Window', style: TextStyle(fontFamily: 'Outfit', fontWeight: FontWeight.bold, fontSize: 14)),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text('2. Campus Time Window', style: TextStyle(fontFamily: 'Outfit', fontWeight: FontWeight.bold, fontSize: 14)),
+                        TextButton.icon(
+                          onPressed: () async {
+                            final pickedTime = await showTimePicker(
+                              context: ctx,
+                              initialTime: TimeOfDay.now(),
+                            );
+                            if (pickedTime == null || !ctx.mounted) return;
+                            final formattedTime = pickedTime.format(ctx);
+                            setModalState(() {
+                              if (!timeSlots.contains(formattedTime)) {
+                                timeSlots.add(formattedTime);
+                              }
+                              selectedTime = formattedTime;
+                              updateTextIfNotCustomized();
+                            });
+                          },
+                          icon: Icon(Icons.access_time_rounded, size: 14, color: isDark ? TeknoyTheme.citGold : TeknoyTheme.citMaroon),
+                          label: Text(
+                            'Custom Time',
+                            style: TextStyle(
+                              fontFamily: 'Outfit',
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: isDark ? TeknoyTheme.citGold : TeknoyTheme.citMaroon,
+                            ),
+                          ),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 8),
                     DropdownButtonFormField<String>(
+                      key: ValueKey('time-$selectedTime'),
                       initialValue: selectedTime,
                       decoration: InputDecoration(
                         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -1779,7 +1892,8 @@ class _OrderDetailViewState extends ConsumerState<OrderDetailView> with WidgetsB
                           debugPrint('Automated chat notification notice: $chatErr');
                         }
 
-                        await _refreshOrder();
+                        OrderHistoryView.invalidateCache();
+      await _refreshOrder();
 
                         if (mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(

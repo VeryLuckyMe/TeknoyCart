@@ -223,19 +223,19 @@ class _AuthGateViewState extends ConsumerState<AuthGateView> with SingleTickerPr
       } else {
         final idTrimmed = _studentIdController.text.trim();
         if (idTrimmed.isEmpty) {
-          _showErrorSnackBar('Please enter your Student ID');
+          _showErrorSnackBar('Please enter your ID Number');
           return false;
         }
-        // IDs are not uniform (college `21-1029-315`, faculty `2004-3732`), so
-        // only the digit count is enforced; dashes are optional.
+        // IDs are not uniform (e.g. `111`, `1111`, `1111-11111`, `21-1029-315`),
+        // so only the digit count is enforced; dashes are optional.
         if (!StudentIdRules.isValid(idTrimmed)) {
           _showErrorSnackBar(
-            'Please enter a valid ID number (6-12 digits, e.g. 21-1029-315).',
+            'Please enter a valid ID number (3-12 digits, e.g. 111, 1111-11111, or 21-1029-315).',
           );
           return false;
         }
         if (_departmentController.text.trim().isEmpty) {
-          _showErrorSnackBar('Please select your department or school');
+          _showErrorSnackBar('Please select your department');
           return false;
         }
       }

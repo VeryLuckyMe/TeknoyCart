@@ -35,7 +35,7 @@ alter table public.users
     student_id is null
     or (
       student_id ~ '^[0-9-]+$'
-      and length(regexp_replace(student_id, '\D', '', 'g')) between 6 and 12
+      and length(regexp_replace(student_id, '\D', '', 'g')) between 3 and 12
     )
   );
 

@@ -101,7 +101,7 @@ BEGIN
        AND pv.variant_id = v_variant_id
        AND u.role = 'SELLER'
        AND u.is_seller_verified IS TRUE
-     FOR UPDATE OF p;
+     FOR UPDATE OF pv;
 
     IF NOT FOUND THEN RAISE EXCEPTION 'INVALID_LISTING'; END IF;
     IF v_product_status <> 'ACTIVE' THEN RAISE EXCEPTION 'PRODUCT_NOT_ACTIVE'; END IF;

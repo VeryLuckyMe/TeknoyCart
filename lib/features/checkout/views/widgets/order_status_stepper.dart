@@ -6,6 +6,7 @@ class OrderStatusStepper extends StatelessWidget {
   final String status;
   final bool isSeller;
   final bool isDark;
+  final bool compact;
 
   const OrderStatusStepper({
     super.key,
@@ -13,28 +14,42 @@ class OrderStatusStepper extends StatelessWidget {
     required this.status,
     required this.isSeller,
     required this.isDark,
+    this.compact = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final steps = isPreorder
-        ? ['Pre-Ordered', 'Batch Sourcing', 'Ready & Scheduled', 'Handoff', 'Done']
-        : ['Placed', 'Accepted', 'Meetup', 'Handoff', 'Done'];
+    final steps = compact
+        ? const ['Pending', 'Verified', 'Meetup', 'Handover']
+        : (isPreorder
+            ? const [
+                'Pending\nConfirmation',
+                'Payment Verified\n/ Batch',
+                'Ready for\nMeetup',
+                'QR/PIN\nHandover',
+              ]
+            : const [
+                'Pending\nConfirmation',
+                'Payment Verified\n/ Accepted',
+                'Ready for\nMeetup',
+                'QR/PIN\nHandover',
+              ]);
 
     final statusToStep = {
       'PLACED': 0,
+      'PENDING_SELLER_ACCEPT': 0,
       'ACCEPTED': 1,
       'AWAITING_PAYMENT': 1,
-      'ESCROWED': 2,
       'PAYMENT_SUBMITTED': 1,
       'PAYMENT_VERIFIED': 1,
+      'ESCROWED': 1,
       'MEETUP_SCHEDULED': 2,
       'NEEDS_REVIEW': 2,
-      'HANDOFF_PENDING': 3,
-      'COMPLETED': 4,
-      'RETURN_COMPLETED': 4,
-      'REFUND_COMPLETED': 4,
-      'REFUNDED': 4,
+      'HANDOFF_PENDING': 2,
+      'COMPLETED': 3,
+      'RETURN_COMPLETED': 3,
+      'REFUND_COMPLETED': 3,
+      'REFUNDED': 3,
       'CANCELLED': -1,
       'DISPUTED': -1,
       'REFUND_PENDING': -1,
@@ -54,6 +69,78 @@ class OrderStatusStepper extends StatelessWidget {
     final isRefundCompleted = status == 'REFUND_COMPLETED' || status == 'REFUNDED';
     final isRefundRequested = status == 'REFUND_REQUESTED';
     final isRefundPending = status == 'REFUND_PENDING';
+
+    if (compact) {
+      if (isDeclined || isCancelled || isDisputed || isRefundPending) {
+        return const SizedBox.shrink();
+      }
+      return Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Row(
+          children: List.generate(steps.length * 2 - 1, (i) {
+            if (i.isOdd) {
+              final stepIdx = i ~/ 2;
+              return Expanded(
+                child: Container(
+                  height: 2,
+                  margin: const EdgeInsets.only(bottom: 14),
+                  color: stepIdx < currentStep
+                      ? TeknoyTheme.citMaroon
+                      : (isDark ? Colors.white12 : Colors.black12),
+                ),
+              );
+            }
+            final stepIdx = i ~/ 2;
+            final done = stepIdx <= currentStep;
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 18,
+                  height: 18,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: done
+                        ? TeknoyTheme.citMaroon
+                        : (isDark ? Colors.white12 : Colors.black12),
+                    border: Border.all(
+                      color: done
+                          ? TeknoyTheme.citMaroon
+                          : (isDark ? Colors.white24 : Colors.black26),
+                      width: 1.2,
+                    ),
+                  ),
+                  child: Center(
+                    child: done
+                        ? const Icon(Icons.check_rounded, color: Colors.white, size: 11)
+                        : Text(
+                            '${stepIdx + 1}',
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.bold,
+                              color: isDark ? Colors.white54 : Colors.black45,
+                            ),
+                          ),
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  steps[stepIdx],
+                  style: TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 9.5,
+                    fontWeight: done ? FontWeight.w700 : FontWeight.w500,
+                    color: done
+                        ? (isDark ? TeknoyTheme.citGold : TeknoyTheme.citMaroon)
+                        : (isDark ? Colors.white54 : Colors.black45),
+                  ),
+                ),
+              ],
+            );
+          }),
+        ),
+      );
+    }
 
     return Container(
       width: double.infinity,
@@ -360,9 +447,10 @@ class OrderStatusStepper extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       steps[stepIdx],
+                      textAlign: TextAlign.center,
                       style: TextStyle(
                         fontFamily: 'Inter',
-                        fontSize: 11,
+                        fontSize: 10,
                         fontWeight: done ? FontWeight.bold : FontWeight.normal,
                         color: done
                             ? TeknoyTheme.citMaroon

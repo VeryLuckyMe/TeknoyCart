@@ -82,6 +82,38 @@ class _ManageListingsViewState extends ConsumerState<ManageListingsView> {
     }
   }
   
+  Future<void> _updateCategory(String productId, int categoryId, String categoryName) async {
+    try {
+      await SupabaseConfig.client
+          .from('products')
+          .update({'category_id': categoryId})
+          .eq('product_id', productId);
+
+      if (!mounted) return;
+      setState(() {
+        for (final item in _listings) {
+          if (item['product_id'] == productId) {
+            item['category_id'] = categoryId;
+          }
+        }
+      });
+      ref.invalidate(productsListProvider);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Category updated to $categoryName'),
+          backgroundColor: Colors.green,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to update category: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
   Future<void> _toggleStatus(String productId, String currentStatus) async {
     final newStatus = currentStatus == 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
     try {
@@ -513,6 +545,93 @@ class _ManageListingsViewState extends ConsumerState<ManageListingsView> {
                                         ],
                                       ),
                                     ),
+
+                                  // 7. Inline Category / Department Selector
+                                  Builder(
+                                    builder: (context) {
+                                      final catMap = ref.watch(categoryNameToIdProvider);
+                                      final currentCatId = (item['category_id'] as num?)?.toInt();
+                                      final currentCatName = catMap.entries
+                                          .firstWhere(
+                                            (e) => e.value == currentCatId,
+                                            orElse: () => const MapEntry('Category', -1),
+                                          )
+                                          .key;
+                                      if (catMap.isEmpty) return const SizedBox.shrink();
+                                      return PopupMenuButton<int>(
+                                        tooltip: 'Change Category / Department',
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                        onSelected: (newCatId) {
+                                          if (newCatId == currentCatId) return;
+                                          final pId = item['product_id']?.toString() ?? '';
+                                          final newName = catMap.entries
+                                              .firstWhere((e) => e.value == newCatId)
+                                              .key;
+                                          if (pId.isNotEmpty) {
+                                            _updateCategory(pId, newCatId, newName);
+                                          }
+                                        },
+                                        itemBuilder: (_) => catMap.entries
+                                            .map(
+                                              (e) => PopupMenuItem<int>(
+                                                value: e.value,
+                                                child: Row(
+                                                  children: [
+                                                    Icon(
+                                                      e.value == currentCatId
+                                                          ? Icons.check_rounded
+                                                          : Icons.category_outlined,
+                                                      size: 16,
+                                                      color: e.value == currentCatId
+                                                          ? TeknoyTheme.citMaroon
+                                                          : Colors.grey,
+                                                    ),
+                                                    const SizedBox(width: 8),
+                                                    Text(e.key, style: const TextStyle(fontFamily: 'Inter', fontSize: 13)),
+                                                  ],
+                                                ),
+                                              ),
+                                            )
+                                            .toList(),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                          decoration: BoxDecoration(
+                                            color: isDark ? const Color(0xFF1F2430) : const Color(0xFFF3F4F6),
+                                            borderRadius: BorderRadius.circular(12),
+                                            border: Border.all(
+                                              color: isDark ? Colors.white24 : Colors.grey.shade300,
+                                            ),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                Icons.category_outlined,
+                                                size: 11,
+                                                color: isDark ? Colors.white70 : Colors.black54,
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Text(
+                                                currentCatName,
+                                                style: TextStyle(
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.w600,
+                                                  fontFamily: 'Inter',
+                                                  color: isDark ? Colors.white70 : Colors.black87,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 2),
+                                              Icon(
+                                                Icons.arrow_drop_down_rounded,
+                                                size: 14,
+                                                color: isDark ? Colors.white70 : Colors.black54,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
                                 ],
                               ),
                             ],

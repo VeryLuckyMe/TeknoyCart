@@ -173,7 +173,10 @@ void main() {
       expect(StudentIdRules.isValid('211029315'), isTrue);
       expect(StudentIdRules.isValid('2004-3732'), isTrue);
       expect(StudentIdRules.isValid('20043732'), isTrue);
-      expect(StudentIdRules.isValid('12345'), isFalse); // 5 digits
+      expect(StudentIdRules.isValid('111'), isTrue);
+      expect(StudentIdRules.isValid('1111'), isTrue);
+      expect(StudentIdRules.isValid('1111-11111'), isTrue);
+      expect(StudentIdRules.isValid('12'), isFalse); // 2 digits
       expect(StudentIdRules.isValid('invalid-id'), isFalse);
       expect(StudentIdRules.isValid(''), isFalse);
     });
@@ -183,7 +186,7 @@ void main() {
       expect(StudentIdRules.digitsOf('2004-3732'), '20043732');
     });
 
-    test('citDepartmentOptions contains all 8 CIT colleges and high school levels', () {
+    test('citDepartmentOptions contains all 9 CIT departments including Faculty Members', () {
       final codes = citDepartmentOptions.map((o) => o.code).toList();
       expect(codes.contains('CCS'), isTrue);
       expect(codes.contains('CEA'), isTrue);
@@ -193,7 +196,12 @@ void main() {
       expect(codes.contains('CCJ'), isTrue);
       expect(codes.contains('JHS'), isTrue);
       expect(codes.contains('SHS'), isTrue);
-      expect(citDepartmentOptions.length, 8);
+      expect(codes.contains('FACULTY'), isTrue);
+      expect(citDepartmentOptions.length, 9);
+
+      final faculty = citDepartmentOptions.firstWhere((o) => o.code == 'FACULTY');
+      expect(faculty.name, 'Faculty Members');
+      expect(faculty.fullTitle, 'FACULTY — Faculty Members');
 
       final jhs = citDepartmentOptions.firstWhere((o) => o.code == 'JHS');
       expect(jhs.name, 'Junior High School');
