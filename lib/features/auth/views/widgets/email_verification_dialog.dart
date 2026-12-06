@@ -350,7 +350,7 @@ class _EmailVerificationDialogState extends State<EmailVerificationDialog>
               ),
               const SizedBox(height: 6),
               Text(
-                'Please check your inbox and spam folder.',
+                'Check your Outlook Focused, Other, or Junk folders.',
                 style: TextStyle(
                   fontFamily: 'Inter',
                   fontSize: 12,

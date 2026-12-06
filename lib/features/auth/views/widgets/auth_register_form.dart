@@ -331,8 +331,8 @@ class _AuthRegisterFormState extends State<AuthRegisterForm> {
               value: citDepartmentOptions.any((opt) => opt.code == widget.departmentController.text.trim())
                   ? widget.departmentController.text.trim()
                   : null,
-              label: 'College / Dept. Affiliation',
-              hint: 'Select Department or School',
+              label: 'Department',
+              hint: 'Select Department',
               icon: Icons.account_balance_outlined,
               items: citDepartmentOptions.map((opt) {
                 return DropdownMenuItem<String>(
@@ -356,47 +356,6 @@ class _AuthRegisterFormState extends State<AuthRegisterForm> {
                   setState(() {});
                 }
               },
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: citDepartmentOptions.map((opt) {
-                final isSelected = widget.departmentController.text.trim().toUpperCase() == opt.code;
-                return GestureDetector(
-                  onTap: () {
-                    widget.departmentController.text = opt.code;
-                    setState(() {});
-                  },
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 150),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? TeknoyTheme.citMaroon.withValues(alpha: 0.15)
-                          : (isDark ? Colors.white.withValues(alpha: 0.05) : Colors.black.withValues(alpha: 0.04)),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: isSelected
-                            ? TeknoyTheme.citMaroon
-                            : (isDark ? Colors.white12 : Colors.black12),
-                        width: isSelected ? 1.5 : 1,
-                      ),
-                    ),
-                    child: Text(
-                      opt.code,
-                      style: TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 11,
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                        color: isSelected
-                            ? TeknoyTheme.citMaroon
-                            : (isDark ? Colors.white70 : Colors.black87),
-                      ),
-                    ),
-                  ),
-                );
-              }).toList(),
             ),
             if (widget.departmentController.text.trim().isNotEmpty &&
                 citDepartmentOptions.any((opt) => opt.code == widget.departmentController.text.trim())) ...[
@@ -422,7 +381,7 @@ class _AuthRegisterFormState extends State<AuthRegisterForm> {
           ] else ...[
             AuthInputField(
               controller: widget.studentIdController,
-              label: 'Student ID',
+              label: 'ID Number',
               icon: Icons.badge_outlined,
               keyboardType: TextInputType.text,
               inputFormatters: const [StudentIdInputFormatter()],
@@ -432,8 +391,8 @@ class _AuthRegisterFormState extends State<AuthRegisterForm> {
               value: citDepartmentOptions.any((opt) => opt.code == widget.departmentController.text.trim())
                   ? widget.departmentController.text.trim()
                   : null,
-              label: 'Department / Academic Level',
-              hint: 'Select Department or School',
+              label: 'Department',
+              hint: 'Select Department',
               icon: Icons.school_outlined,
               items: citDepartmentOptions.map((opt) {
                 return DropdownMenuItem<String>(
@@ -457,48 +416,6 @@ class _AuthRegisterFormState extends State<AuthRegisterForm> {
                   setState(() {});
                 }
               },
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: citDepartmentOptions.map((opt) {
-                final isSelected = widget.departmentController.text.trim().toUpperCase() == opt.code;
-                return GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    widget.departmentController.text = opt.code;
-                    setState(() {});
-                  },
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 150),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? TeknoyTheme.citMaroon.withValues(alpha: 0.15)
-                          : (isDark ? Colors.white.withValues(alpha: 0.05) : Colors.black.withValues(alpha: 0.04)),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: isSelected
-                            ? TeknoyTheme.citMaroon
-                            : (isDark ? Colors.white12 : Colors.black12),
-                        width: isSelected ? 1.5 : 1,
-                      ),
-                    ),
-                    child: Text(
-                      opt.code,
-                      style: TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 12,
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                        color: isSelected
-                            ? TeknoyTheme.citMaroon
-                            : (isDark ? Colors.white70 : Colors.black87),
-                      ),
-                    ),
-                  ),
-                );
-              }).toList(),
             ),
             if (widget.departmentController.text.trim().isNotEmpty &&
                 citDepartmentOptions.any((opt) => opt.code == widget.departmentController.text.trim())) ...[

@@ -14,9 +14,21 @@ abstract class IProductRepository {
 /// Concrete Supabase implementation of [IProductRepository].
 class ProductRepository implements IProductRepository {
   final SupabaseClient _client;
+  final bool _useStaticCache;
+
+  static List<Product>? _cachedProducts;
+  static DateTime? _cachedAt;
+  static const Duration _cacheTtl = Duration(minutes: 2);
 
   ProductRepository({SupabaseClient? client})
-      : _client = client ?? SupabaseConfig.client;
+      : _client = client ?? SupabaseConfig.client,
+        _useStaticCache = client == null;
+
+  /// Clears the in-memory product list cache so the next fetch hits Supabase.
+  static void invalidateCache() {
+    _cachedProducts = null;
+    _cachedAt = null;
+  }
 
   static const _categoryIdToName = {
     1: 'Books',
@@ -66,6 +78,13 @@ class ProductRepository implements IProductRepository {
 
   @override
   Future<List<Product>> fetchActiveProducts() async {
+    if (_useStaticCache &&
+        _cachedProducts != null &&
+        _cachedAt != null &&
+        DateTime.now().difference(_cachedAt!) < _cacheTtl) {
+      return List<Product>.from(_cachedProducts!);
+    }
+
     final response = await _client
         .from('products')
         .select('''
@@ -98,7 +117,7 @@ class ProductRepository implements IProductRepository {
     final rows = SafeCast.toListOfMaps(response);
     if (rows.isEmpty) return [];
 
-    return rows.map((row) {
+    final products = rows.map((row) {
       final images = (row['product_images'] as List<dynamic>?) ?? [];
       String imageUrl = '';
       List<String> imageUrls = [];
@@ -178,6 +197,12 @@ class ProductRepository implements IProductRepository {
         categoryAttributes: categoryAttributes,
       );
     }).toList();
+
+    if (_useStaticCache) {
+      _cachedProducts = products;
+      _cachedAt = DateTime.now();
+    }
+    return products;
   }
 }
 

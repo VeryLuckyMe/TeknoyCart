@@ -23,21 +23,24 @@ class ChatNegotiationBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accentColor = isDark ? TeknoyTheme.citGold : TeknoyTheme.citMaroon;
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
         color: activeState == 'agreed' || activeState == 'completed'
-            ? TeknoyTheme.success.withValues(alpha: 0.08)
+            ? TeknoyTheme.success.withValues(alpha: isDark ? 0.12 : 0.08)
             : activeState == 'offered'
-                ? TeknoyTheme.citGold.withValues(alpha: 0.08)
-                : TeknoyTheme.citMaroon.withValues(alpha: 0.04),
+                ? TeknoyTheme.citGold.withValues(alpha: isDark ? 0.12 : 0.08)
+                : (isDark ? TeknoyTheme.darkSurfaceHigh : TeknoyTheme.citMaroon.withValues(alpha: 0.04)),
         border: Border(
           bottom: BorderSide(
             color: activeState == 'agreed' || activeState == 'completed'
-                ? TeknoyTheme.success.withValues(alpha: 0.2)
+                ? TeknoyTheme.success.withValues(alpha: 0.25)
                 : activeState == 'offered'
-                    ? TeknoyTheme.citGold.withValues(alpha: 0.2)
-                    : TeknoyTheme.citMaroon.withValues(alpha: 0.08),
+                    ? TeknoyTheme.citGold.withValues(alpha: 0.25)
+                    : (isDark ? TeknoyTheme.darkBorder : TeknoyTheme.citMaroon.withValues(alpha: 0.08)),
           ),
         ),
       ),
@@ -58,7 +61,7 @@ class ChatNegotiationBanner extends StatelessWidget {
                       ? TeknoyTheme.success
                       : activeState == 'offered'
                           ? TeknoyTheme.citGold
-                          : TeknoyTheme.citMaroon,
+                          : accentColor,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -76,7 +79,7 @@ class ChatNegotiationBanner extends StatelessWidget {
                       fontWeight: FontWeight.bold,
                       color: activeState == 'agreed' || activeState == 'completed'
                           ? TeknoyTheme.success
-                          : const Color(0xFF191C1D),
+                          : (isDark ? Colors.white : const Color(0xFF191C1D)),
                     ),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -105,13 +108,13 @@ class ChatNegotiationBanner extends StatelessWidget {
             if (isBuyer && canOffer)
               TextButton.icon(
                 onPressed: onOfferPrice,
-                icon: const Icon(Icons.handshake_outlined, size: 16, color: TeknoyTheme.citMaroon),
-                label: const Text(
+                icon: Icon(Icons.handshake_outlined, size: 16, color: accentColor),
+                label: Text(
                   'Offer Price',
                   style: TextStyle(
                     fontFamily: 'Outfit',
                     fontSize: 13,
-                    color: TeknoyTheme.citMaroon,
+                    color: accentColor,
                     fontWeight: FontWeight.bold,
                   ),
                 ),

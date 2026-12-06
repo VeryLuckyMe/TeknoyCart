@@ -9,8 +9,12 @@ import 'package:teknoycart/core/supabase_client.dart';
 import 'package:teknoycart/core/theme.dart';
 import 'package:teknoycart/core/utils/order_ui_helper.dart';
 import 'package:teknoycart/core/utils/load_error_message.dart';
+import 'package:teknoycart/core/models/product.dart';
 import 'package:teknoycart/features/auth/providers/auth_provider.dart';
+import 'package:teknoycart/features/chat/providers/chat_provider.dart';
+import 'package:teknoycart/features/chat/views/chat_view.dart';
 import 'package:teknoycart/features/checkout/views/order_detail_view.dart';
+import 'package:teknoycart/features/checkout/views/widgets/order_status_stepper.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:teknoycart/core/services/secure_token_service.dart';
@@ -29,6 +33,11 @@ class OrderHistoryView extends ConsumerStatefulWidget {
     this.onNavigateTab,
   });
 
+  /// Clears cached buyer/seller order lists after checkout or order mutations.
+  static void invalidateCache() {
+    _OrderHistoryViewState.invalidateCache();
+  }
+
   @override
   ConsumerState<OrderHistoryView> createState() => _OrderHistoryViewState();
 }
@@ -40,6 +49,13 @@ class _OrderHistoryViewState extends ConsumerState<OrderHistoryView>
   static String? _cachedBuyerUserId;
   static List<Map<String, dynamic>>? _cachedSellerOrders;
   static String? _cachedSellerUserId;
+
+  static void invalidateCache() {
+    _cachedBuyerOrders = null;
+    _cachedBuyerUserId = null;
+    _cachedSellerOrders = null;
+    _cachedSellerUserId = null;
+  }
 
   bool _isLoadingBuyer = true;
   bool _isLoadingSeller = false;
@@ -136,13 +152,12 @@ class _OrderHistoryViewState extends ConsumerState<OrderHistoryView>
       return;
     }
 
-    // Instant zero-latency render from memory cache
+    // Instant zero-latency render from memory cache, then always background-refresh
     if (!forceRefresh && _cachedBuyerOrders != null && _cachedBuyerUserId == user.id) {
       setState(() {
         _buyerOrders = _cachedBuyerOrders!;
         _isLoadingBuyer = false;
       });
-      return;
     }
 
     setState(() => _isLoadingBuyer = _buyerOrders.isEmpty);
@@ -159,7 +174,12 @@ class _OrderHistoryViewState extends ConsumerState<OrderHistoryView>
             pickup_day,
             pickup_time,
             payment_method,
+            buyer_id,
             seller_id,
+            is_preorder,
+            paymongo_checkout_session_id,
+            payment_expires_at,
+            amount_centavos,
             product_variants (
               variant_id,
               inventory (
@@ -168,6 +188,8 @@ class _OrderHistoryViewState extends ConsumerState<OrderHistoryView>
               products (
                 product_id,
                 name,
+                base_price,
+                is_preorder_enabled,
                 product_images (
                   image_url,
                   is_primary
@@ -275,7 +297,6 @@ class _OrderHistoryViewState extends ConsumerState<OrderHistoryView>
         _sellerOrders = _cachedSellerOrders!;
         _isLoadingSeller = false;
       });
-      return;
     }
 
     setState(() => _isLoadingSeller = _sellerOrders.isEmpty);
@@ -293,6 +314,11 @@ class _OrderHistoryViewState extends ConsumerState<OrderHistoryView>
             pickup_time,
             payment_method,
             buyer_id,
+            seller_id,
+            is_preorder,
+            paymongo_checkout_session_id,
+            payment_expires_at,
+            amount_centavos,
             product_variants (
               variant_id,
               inventory (
@@ -301,6 +327,8 @@ class _OrderHistoryViewState extends ConsumerState<OrderHistoryView>
               products (
                 product_id,
                 name,
+                base_price,
+                is_preorder_enabled,
                 product_images (
                   image_url,
                   is_primary
@@ -395,6 +423,7 @@ class _OrderHistoryViewState extends ConsumerState<OrderHistoryView>
           throw Exception(msg);
         }
       }
+      OrderHistoryView.invalidateCache();
       await _fetchSellerOrders(forceRefresh: true);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -485,6 +514,7 @@ class _OrderHistoryViewState extends ConsumerState<OrderHistoryView>
           throw Exception(msg);
         }
       }
+      OrderHistoryView.invalidateCache();
       await _fetchSellerOrders(forceRefresh: true);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Order declined.')));
@@ -774,6 +804,170 @@ class _OrderHistoryViewState extends ConsumerState<OrderHistoryView>
     );
   }
 
+  Future<void> _openChatForOrder(Map<String, dynamic> order) async {
+    try {
+      final buyerId = order['buyer_id'] as String?;
+      final sellerId = order['seller_id'] as String?;
+      if (buyerId == null || sellerId == null) return;
+
+      final variant = order['product_variants'] as Map<String, dynamic>?;
+      final prod = variant?['products'] as Map<String, dynamic>?;
+      final productId = prod?['product_id'] as String? ?? 'prod-${order['order_id']}';
+      final totalAmount = double.tryParse(order['total_amount']?.toString() ?? '0') ?? 0.0;
+      final unitPrice = double.tryParse(prod?['base_price']?.toString() ?? '') ?? totalAmount;
+
+      final product = Product(
+        id: productId,
+        title: _getProductName(order),
+        description: '',
+        price: unitPrice,
+        category: 'Campus Gear',
+        condition: 'Like New',
+        sellerId: sellerId,
+        imageUrl: _getImageUrl(order),
+        isPreorderEnabled: order['is_preorder'] == true || prod?['is_preorder_enabled'] == true,
+        createdAt: DateTime.tryParse(order['created_at']?.toString() ?? '') ?? DateTime.now(),
+      );
+
+      final chatService = ref.read(chatServiceProvider);
+      final roomId = await chatService.getOrCreateChatRoom(
+        buyerId: buyerId,
+        sellerId: sellerId,
+        productId: product.id,
+      );
+
+      if (!mounted) return;
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ChatView(product: product, roomId: roomId),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not open chat: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _callSpringOrderAction(
+    String orderId,
+    String action,
+    Map<String, dynamic> body,
+    String successMsg,
+  ) async {
+    try {
+      final token = await SecureTokenService.getBearerToken();
+      final url = Uri.parse('${ApiConfig.ordersUrl}/$orderId/$action');
+      final response = await http
+          .post(
+            url,
+            headers: {
+              'Content-Type': 'application/json',
+              if (token != null) 'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode(body),
+          )
+          .timeout(const Duration(seconds: 15));
+
+      if (response.statusCode >= 400) {
+        String msg = 'Action failed (${response.statusCode})';
+        try {
+          final parsed = jsonDecode(response.body);
+          if (parsed is Map && parsed['message'] != null) {
+            msg = parsed['message'].toString();
+          }
+        } catch (_) {}
+        throw Exception(msg);
+      }
+
+      OrderHistoryView.invalidateCache();
+      await _fetchSellerOrders(forceRefresh: true);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(successMsg), backgroundColor: Colors.green),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Action failed: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  Future<void> _showGcashProofModal(Map<String, dynamic> order) async {
+    final orderId = order['order_id']?.toString() ?? '';
+    final sessionId = order['paymongo_checkout_session_id']?.toString();
+    final amount = order['total_amount']?.toString() ?? '0';
+    final status = order['status']?.toString() ?? '';
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Row(
+          children: [
+            Icon(Icons.account_balance_wallet_rounded, color: Colors.indigo, size: 22),
+            SizedBox(width: 8),
+            Text(
+              'GCash Payment Status',
+              style: TextStyle(fontFamily: 'Outfit', fontWeight: FontWeight.bold, fontSize: 17),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Amount: ₱ $amount', style: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            Text('Current Status: $status', style: const TextStyle(fontFamily: 'Inter', fontSize: 13)),
+            if (sessionId != null && sessionId.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                'PayMongo Session: $sessionId',
+                style: const TextStyle(fontFamily: 'Inter', fontSize: 12, color: Colors.grey),
+              ),
+            ],
+            const SizedBox(height: 10),
+            const Text(
+              'Sync with PayMongo to check if the buyer\'s GCash payment has cleared into escrow.',
+              style: TextStyle(fontFamily: 'Inter', fontSize: 12.5),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+          ElevatedButton.icon(
+            onPressed: () {
+              Navigator.pop(ctx);
+              _callSpringOrderAction(
+                orderId,
+                'sync-payment',
+                {},
+                'Payment status synced!',
+              );
+            },
+            icon: const Icon(Icons.sync_rounded, size: 16),
+            label: const Text('Sync Payment'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.indigo,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildOrderCard({
     required Map<String, dynamic> order,
     required bool isDark,
@@ -782,7 +976,9 @@ class _OrderHistoryViewState extends ConsumerState<OrderHistoryView>
     final status = order['status'] as String? ?? '';
     final imageUrl = _getImageUrl(order);
     final productName = _getProductName(order);
-    final isPending = status == 'PENDING_SELLER_ACCEPT';
+    final isPending = status == 'PENDING_SELLER_ACCEPT' || status == 'PLACED';
+    final isPreorder = order['is_preorder'] == true ||
+        (order['pickup_location'] as String? ?? '').contains('[PRE-ORDER]');
 
     final otherPartyName = isSeller
         ? (order['buyer_name'] as String? ?? 'Buyer')
@@ -911,6 +1107,19 @@ class _OrderHistoryViewState extends ConsumerState<OrderHistoryView>
                         isOutOfStock: _isItemOutOfStock(order),
                         fontSize: 10,
                       ),
+                      const SizedBox(width: 4),
+                      IconButton(
+                        tooltip: 'Chat',
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                        onPressed: () => _openChatForOrder(order),
+                        icon: Icon(
+                          Icons.chat_bubble_outline_rounded,
+                          size: 18,
+                          color: isDark ? TeknoyTheme.citGold : TeknoyTheme.citMaroon,
+                        ),
+                      ),
                     ],
                   ),
 
@@ -976,7 +1185,17 @@ class _OrderHistoryViewState extends ConsumerState<OrderHistoryView>
                     ],
                   ),
 
-                  // Seller-only: Accept/Decline action buttons
+                  // Compact 4-stage stepper on My Purchases cards
+                  if (!isSeller)
+                    OrderStatusStepper(
+                      isPreorder: isPreorder,
+                      status: status,
+                      isSeller: false,
+                      isDark: isDark,
+                      compact: true,
+                    ),
+
+                  // Seller-only: Inline queue action buttons
                   if (isSeller && isPending) ...[
                     const SizedBox(height: 12),
                     Row(
@@ -1009,6 +1228,79 @@ class _OrderHistoryViewState extends ConsumerState<OrderHistoryView>
                           ),
                         ),
                       ],
+                    ),
+                  ] else if (isSeller &&
+                      paymentMethod == 'GCash' &&
+                      (status == 'AWAITING_PAYMENT' || status == 'PAYMENT_SUBMITTED')) ...[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () => _showGcashProofModal(order),
+                        icon: const Icon(Icons.account_balance_wallet_rounded, size: 16),
+                        label: const Text('Inspect GCash Proof', style: TextStyle(fontFamily: 'Outfit', fontWeight: FontWeight.bold)),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.indigo,
+                          side: const BorderSide(color: Colors.indigo),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          padding: const EdgeInsets.symmetric(vertical: 9),
+                        ),
+                      ),
+                    ),
+                  ] else if (isSeller &&
+                      ((status == 'ACCEPTED' && paymentMethod != 'GCash') ||
+                          status == 'ESCROWED' ||
+                          status == 'PAYMENT_VERIFIED')) ...[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: () => _callSpringOrderAction(
+                          order['order_id'].toString(),
+                          'schedule',
+                          {},
+                          'Meetup confirmed & handoff code generated!',
+                        ),
+                        icon: const Icon(Icons.calendar_month_rounded, size: 16, color: Colors.white),
+                        label: Text(
+                          paymentMethod != 'GCash' ? 'Confirm Cash-on-Meetup' : 'Confirm Meetup',
+                          style: const TextStyle(fontFamily: 'Outfit', fontWeight: FontWeight.bold, color: Colors.white),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: TeknoyTheme.citMaroon,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          padding: const EdgeInsets.symmetric(vertical: 9),
+                        ),
+                      ),
+                    ),
+                  ] else if (isSeller &&
+                      (status == 'MEETUP_SCHEDULED' || status == 'HANDOFF_PENDING')) ...[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: () {
+                          HapticFeedback.lightImpact();
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => OrderDetailView(order: order, isSeller: true),
+                            ),
+                          ).then((_) => _fetchSellerOrders(forceRefresh: true));
+                        },
+                        icon: const Icon(Icons.qr_code_scanner_rounded, size: 16, color: Colors.white),
+                        label: const Text(
+                          'Advance Handover',
+                          style: TextStyle(fontFamily: 'Outfit', fontWeight: FontWeight.bold, color: Colors.white),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.teal.shade700,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          padding: const EdgeInsets.symmetric(vertical: 9),
+                        ),
+                      ),
                     ),
                   ],
 

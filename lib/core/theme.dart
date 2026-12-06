@@ -146,8 +146,8 @@ class TeknoyTheme {
         filled: true,
         fillColor: darkInputFill,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        hintStyle: const TextStyle(fontFamily: 'Inter', fontSize: 14, color: Colors.white30),
-        labelStyle: const TextStyle(fontFamily: 'Outfit', fontSize: 14, color: Colors.white60),
+        hintStyle: const TextStyle(fontFamily: 'Inter', fontSize: 14, color: Colors.white54),
+        labelStyle: const TextStyle(fontFamily: 'Outfit', fontSize: 14, color: Colors.white70),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide.none,
@@ -158,7 +158,7 @@ class TeknoyTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: citMaroon, width: 1.5),
+          borderSide: const BorderSide(color: citGold, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
@@ -209,7 +209,7 @@ class TeknoyTheme {
         titleLarge: TextStyle(fontFamily: 'Outfit', fontSize: 22, fontWeight: FontWeight.bold, color: Colors.white, letterSpacing: -0.5),
         titleMedium: TextStyle(fontFamily: 'Outfit', fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white),
         bodyLarge: TextStyle(fontFamily: 'Inter', fontSize: 15, color: Colors.white, height: 1.4),
-        bodyMedium: TextStyle(fontFamily: 'Inter', fontSize: 13, color: Colors.white60, height: 1.4),
+        bodyMedium: TextStyle(fontFamily: 'Inter', fontSize: 13, color: Colors.white70, height: 1.4),
         labelLarge: TextStyle(fontFamily: 'Outfit', fontSize: 14, fontWeight: FontWeight.bold, color: citGold, letterSpacing: 0.5),
       ),
       

@@ -91,7 +91,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Step 1 — student identity.
-      await tester.enterText(_fieldByLabel('Student ID'), '21-1029-315');
+      await tester.enterText(_fieldByLabel('ID Number'), '21-1029-315');
       // Tap the dropdown FIELD itself — its hint Text's center can resolve to
       // the decoration label rather than the field's tap area.
       await tapVisible(find.byType(DropdownButtonFormField<String>));

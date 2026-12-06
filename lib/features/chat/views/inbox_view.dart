@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:teknoycart/core/supabase_client.dart';
 import 'package:teknoycart/core/theme.dart';
 import 'package:teknoycart/features/auth/providers/auth_provider.dart';
@@ -24,6 +25,11 @@ class InboxView extends ConsumerStatefulWidget {
     this.onNavigateTab,
   });
 
+  /// Clears cached chat rooms so the next view/refresh fetches fresh rooms.
+  static void invalidateCache() {
+    _InboxViewState.invalidateCache();
+  }
+
   @override
   ConsumerState<InboxView> createState() => _InboxViewState();
 }
@@ -32,16 +38,23 @@ class _InboxViewState extends ConsumerState<InboxView> {
   static List<Map<String, dynamic>>? _cachedChatRooms;
   static String? _cachedChatUserId;
 
+  static void invalidateCache() {
+    _cachedChatRooms = null;
+    _cachedChatUserId = null;
+  }
+
   bool _isLoading = true;
   List<Map<String, dynamic>> _chatRooms = [];
   String? _errorMessage;
   Timer? _presenceRefreshTimer;
+  RealtimeChannel? _inboxChannel;
   String _selectedFilter = 'All';
 
   @override
   void initState() {
     super.initState();
     _loadChatRooms();
+    _subscribeInboxRealtime();
 
     // Auto-trigger immediate heartbeat for current user when inbox view is opened
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -57,9 +70,48 @@ class _InboxViewState extends ConsumerState<InboxView> {
     });
   }
 
+  void _subscribeInboxRealtime() {
+    final uid = ref.read(authStateProvider).valueOrNull?.id;
+    if (uid == null || uid.isEmpty) return;
+
+    try {
+      _inboxChannel?.unsubscribe();
+      _inboxChannel = SupabaseConfig.client
+          .channel('public:inbox_sync:$uid')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.insert,
+            schema: 'public',
+            table: 'messages',
+            callback: (_) {
+              if (mounted) _loadChatRooms(forceRefresh: true);
+            },
+          )
+          .onPostgresChanges(
+            event: PostgresChangeEvent.update,
+            schema: 'public',
+            table: 'messages',
+            callback: (_) {
+              if (mounted) _loadChatRooms(forceRefresh: true);
+            },
+          )
+          .onPostgresChanges(
+            event: PostgresChangeEvent.insert,
+            schema: 'public',
+            table: 'chats',
+            callback: (_) {
+              if (mounted) _loadChatRooms(forceRefresh: true);
+            },
+          )
+          .subscribe();
+    } catch (_) {
+      // Safe no-op in widget tests where Supabase isn't initialized.
+    }
+  }
+
   @override
   void dispose() {
     _presenceRefreshTimer?.cancel();
+    _inboxChannel?.unsubscribe();
     super.dispose();
   }
 
@@ -92,14 +144,13 @@ class _InboxViewState extends ConsumerState<InboxView> {
       return;
     }
 
-    // Instant zero-latency render from memory cache
+    // Instant zero-latency render from memory cache, then always background-refresh
     if (!forceRefresh && _cachedChatRooms != null && _cachedChatUserId == currentUser.id) {
       setState(() {
         _chatRooms = _cachedChatRooms!;
         _isLoading = false;
         _errorMessage = null;
       });
-      return;
     }
 
     setState(() {
@@ -886,6 +937,11 @@ class _InboxViewState extends ConsumerState<InboxView> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<int>(unreadChatCountProvider, (prev, next) {
+      if (prev != null && next != prev && mounted) {
+        _loadChatRooms(forceRefresh: true);
+      }
+    });
     if (widget.embedded) {
       return _buildInboxBody(context);
     }
@@ -925,8 +981,8 @@ class _InboxViewState extends ConsumerState<InboxView> {
             stops: const [0.0, 0.22, 1.0],
             colors: isDark
                 ? [
-                    const Color(0xFF221115),
-                    const Color(0xFF140D10),
+                    const Color(0xFF1A1A22),
+                    const Color(0xFF14141A),
                     TeknoyTheme.darkBg,
                   ]
                 : [

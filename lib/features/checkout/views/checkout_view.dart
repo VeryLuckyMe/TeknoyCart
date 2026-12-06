@@ -19,6 +19,8 @@ import 'package:teknoycart/features/checkout/models/campus_landmark.dart';
 import 'package:teknoycart/features/checkout/models/variant_resolution.dart';
 import 'package:teknoycart/features/checkout/views/widgets/checkout_section_header.dart';
 import 'package:teknoycart/features/checkout/views/widgets/checkout_success_dialog.dart';
+import 'package:teknoycart/features/checkout/views/order_history_view.dart';
+import 'package:teknoycart/features/chat/views/inbox_view.dart';
 
 /// Transactional Checkout and Verification page representing Phase 4.
 /// Confirms the agreed price and coordinates campus pickup locations.
@@ -171,6 +173,21 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
       name: 'Wildcat Circle',
       description: 'Main campus entrance rotary & fountain',
       icon: Icons.star_rounded,
+    ),
+    CampusLandmark(
+      name: 'Main Gate',
+      description: 'CIT-U main entrance security gate',
+      icon: Icons.door_front_door_rounded,
+    ),
+    CampusLandmark(
+      name: 'Espacio',
+      description: 'Espacio',
+      icon: Icons.park_rounded,
+    ),
+    CampusLandmark(
+      name: 'GLE',
+      description: 'Gregorio L. Escario Building',
+      icon: Icons.apartment_rounded,
     ),
   ];
 
@@ -391,6 +408,9 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
         }
       }
 
+      OrderHistoryView.invalidateCache();
+      InboxView.invalidateCache();
+      ref.read(unreadChatCountNotifierProvider.notifier).fetchExactCount();
       if (mounted) {
         setState(() => _isSubmitting = false);
         _showSuccessDialog();
@@ -1071,68 +1091,117 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
     );
   }
 
+  Future<void> _pickCustomDateTime() async {
+    final now = DateTime.now();
+    final pickedDate = await showDatePicker(
+      context: context,
+      initialDate: now,
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 30)),
+    );
+    if (pickedDate == null || !mounted) return;
+
+    final pickedTime = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.now(),
+    );
+    if (pickedTime == null || !mounted) return;
+
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    final formattedDate = '${months[pickedDate.month - 1]} ${pickedDate.day}';
+    final formattedTime = pickedTime.format(context);
+    setState(() {
+      _selectedDay = formattedDate;
+      _selectedTimeSlot = formattedTime;
+    });
+  }
+
   Widget _buildDayChips(bool isDark) {
-    final days = ['Today', 'Tomorrow', 'Next Day'];
-    return Row(
-      children: days.map((day) {
-        final isSelected = _selectedDay == day;
-        return Expanded(
-          child: Padding(
-            padding: const EdgeInsets.only(right: 8.0),
-            child: AnimatedContainer(
-              duration: Motion.duration(context, const Duration(milliseconds: 200)),
-              decoration: BoxDecoration(
-                gradient: isSelected
-                    ? const LinearGradient(
-                        colors: [TeknoyTheme.citMaroon, TeknoyTheme.citMaroonLight],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      )
-                    : null,
-                color: isSelected
-                    ? null
-                    : (isDark ? TeknoyTheme.darkSurface : Colors.white),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: isSelected
-                      ? TeknoyTheme.citGold
-                      : (isDark ? TeknoyTheme.darkBorder : TeknoyTheme.lightBorder),
-                  width: isSelected ? 1.8 : 1.2,
-                ),
-                boxShadow: isSelected
-                    ? [
-                        BoxShadow(
-                          color: TeknoyTheme.citMaroon.withValues(alpha: 0.3),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ]
-                    : null,
-              ),
-              child: Material(
-                type: MaterialType.transparency,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    setState(() => _selectedDay = day);
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Center(
-                      child: Text(
-                        day,
-                        style: TextStyle(
-                          fontFamily: 'Outfit',
-                          fontSize: 13,
-                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                          color: isSelected
-                              ? Colors.white
-                              : (isDark ? Colors.white70 : Colors.black87),
-                        ),
+    final presetDays = ['Today', 'Tomorrow', 'Next Day'];
+    final isCustomSelected = !presetDays.contains(_selectedDay);
+    final options = [...presetDays, isCustomSelected ? _selectedDay : 'Custom...'];
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: options.asMap().entries.map((entry) {
+        final idx = entry.key;
+        final label = entry.value;
+        final isCustomChip = idx == options.length - 1;
+        final isSelected = isCustomChip ? isCustomSelected : _selectedDay == label;
+
+        return AnimatedContainer(
+          duration: Motion.duration(context, const Duration(milliseconds: 200)),
+          decoration: BoxDecoration(
+            gradient: isSelected
+                ? const LinearGradient(
+                    colors: [TeknoyTheme.citMaroon, TeknoyTheme.citMaroonLight],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  )
+                : null,
+            color: isSelected
+                ? null
+                : (isDark ? TeknoyTheme.darkSurface : Colors.white),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: isSelected
+                  ? TeknoyTheme.citGold
+                  : (isDark ? TeknoyTheme.darkBorder : TeknoyTheme.lightBorder),
+              width: isSelected ? 1.8 : 1.2,
+            ),
+            boxShadow: isSelected
+                ? [
+                    BoxShadow(
+                      color: TeknoyTheme.citMaroon.withValues(alpha: 0.3),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                if (isCustomChip) {
+                  _pickCustomDateTime();
+                } else {
+                  setState(() => _selectedDay = label);
+                }
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (isCustomChip) ...[
+                      Icon(
+                        Icons.calendar_today_rounded,
+                        size: 13,
+                        color: isSelected
+                            ? TeknoyTheme.citGold
+                            : (isDark ? Colors.white70 : Colors.black54),
+                      ),
+                      const SizedBox(width: 5),
+                    ],
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontFamily: 'Outfit',
+                        fontSize: 13,
+                        fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                        color: isSelected
+                            ? Colors.white
+                            : (isDark ? Colors.white70 : Colors.black87),
                       ),
                     ),
-                  ),
+                  ],
                 ),
               ),
             ),

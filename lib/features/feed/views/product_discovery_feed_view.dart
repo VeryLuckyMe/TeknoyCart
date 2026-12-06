@@ -580,7 +580,10 @@ class _ProductDiscoveryFeedViewState extends ConsumerState<ProductDiscoveryFeedV
         leading: Builder(
           builder: (context) {
             return IconButton(
-              icon: const Icon(Icons.menu_rounded, color: TeknoyTheme.citMaroon),
+              icon: Icon(
+                Icons.menu_rounded,
+                color: isDark ? Colors.white : TeknoyTheme.citMaroon,
+              ),
               onPressed: () => Scaffold.of(context).openDrawer(),
               tooltip: 'Navigation Drawer',
             );
@@ -596,12 +599,12 @@ class _ProductDiscoveryFeedViewState extends ConsumerState<ProductDiscoveryFeedV
                       : _activeTab == 3
                           ? 'My Orders'
                           : 'Wildcat Profile',
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: 'Outfit',
             fontWeight: FontWeight.w800,
             fontSize: 21,
             letterSpacing: -0.5,
-            color: TeknoyTheme.citMaroon,
+            color: isDark ? Colors.white : TeknoyTheme.citMaroon,
           ),
         ),
         centerTitle: true,
@@ -801,8 +804,8 @@ class _ProductDiscoveryFeedViewState extends ConsumerState<ProductDiscoveryFeedV
             stops: const [0.0, 0.22, 1.0],
             colors: isDark
                 ? [
-                    const Color(0xFF221115),
-                    const Color(0xFF140D10),
+                    const Color(0xFF1A1A22),
+                    const Color(0xFF14141A),
                     TeknoyTheme.darkBg,
                   ]
                 : [

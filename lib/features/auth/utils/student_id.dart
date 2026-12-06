@@ -10,8 +10,8 @@
 class StudentIdRules {
   StudentIdRules._();
 
-  /// Fewest digits a plausible ID can have (`2004-3732` has 8).
-  static const int minDigits = 6;
+  /// Fewest digits a plausible ID can have (e.g. `111` or `1111` or `2004-3732`).
+  static const int minDigits = 3;
 
   /// Most digits accepted in the field.
   static const int maxDigits = 12;
