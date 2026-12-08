@@ -171,7 +171,7 @@ void main() {
     testWidgets('ACCEPTED status shows Accepted step', (tester) async {
       await pumpStepper(tester, 'ACCEPTED');
       expect(find.text('Order Status'), findsOneWidget);
-      expect(find.text('Accepted'), findsOneWidget);
+      expect(find.text('Payment Verified\n/ Accepted'), findsOneWidget);
     });
 
     testWidgets('ESCROWED status renders without crash (buyer view)', (tester) async {

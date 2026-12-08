@@ -41,7 +41,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Order Status'), findsOneWidget);
-      expect(find.text('Accepted'), findsOneWidget);
+      expect(find.text('Payment Verified\n/ Accepted'), findsOneWidget);
 
       // Now test REFUND_PENDING banner
       await tester.pumpWidget(
